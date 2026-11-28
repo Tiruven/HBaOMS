@@ -81,14 +81,13 @@ export async function runAutoCheckout(): Promise<AutoCheckoutResult> {
       const wasCheckedIn = Boolean(stay.actual_check_in || stay.status === "Checked In");
 
       // 1. Update check_in_out record with Auto Checked Out status
+      // Note: check_in_out table does not have updated_by_ or date_updated columns
       let updateError: any = null;
       const { error: fullUpdateErr } = await supabase
         .from("check_in_out")
         .update({
           status: "Auto Checked Out",
           actual_check_out: stay.actual_check_out || nowIso,
-          updated_by_: "SYSTEM_AUTO_CHECKOUT",
-          date_updated: nowIso,
         })
         .eq("room_room_id", stay.room_room_id)
         .eq("booking_booking_id", stay.booking_booking_id);
@@ -100,8 +99,6 @@ export async function runAutoCheckout(): Promise<AutoCheckoutResult> {
             .from("check_in_out")
             .update({
               status: "Auto Checked Out",
-              updated_by_: "SYSTEM_AUTO_CHECKOUT",
-              date_updated: nowIso,
             })
             .eq("room_room_id", stay.room_room_id)
             .eq("booking_booking_id", stay.booking_booking_id);

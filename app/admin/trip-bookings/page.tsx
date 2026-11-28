@@ -4,7 +4,7 @@
 import React, { useEffect, useState, useCallback } from "react";
 import { useStaffRole } from "@/lib/roleContext";
 import { formatDate } from "@/lib/utils";
-import { formatMauritius } from "@/lib/time";
+import { formatMauritius, mauritiusToday, instantToMauritiusParts } from "@/lib/time";
 import { SkeletonTable } from "@/components/shared/SkeletonTable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,13 +16,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Search, Compass, Users, RefreshCw, CheckCircle } from "lucide-react";
+import { Search, Compass, Users, RefreshCw, CheckCircle, ArrowUpDown } from "lucide-react";
 
 export default function TripBookingsManifestPage() {
   const { role } = useStaffRole();
   const [manifests, setManifests] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [searchTerm, setSearchTerm] = useState<string>("");
+  const [dateScope, setDateScope] = useState<"upcoming" | "all">("upcoming");
+  const [sortBy, setSortBy] = useState<"date" | "number" | "status">("date");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [feedback, setFeedback] = useState<string>("");
   const [error, setError] = useState<string>("");
 
@@ -90,20 +93,48 @@ export default function TripBookingsManifestPage() {
     }
   };
 
-  const filteredManifests = manifests.filter((trip) => {
-    const q = searchTerm.toLowerCase();
-    if (!q) return true;
-    const tourName = (trip.tour?.tour_name || "").toLowerCase();
-    const hasMatchingBooking = (trip.bookings || []).some((tb: any) => {
-      const guestName = `${tb.booking?.customer?.cust_fname || ""} ${tb.booking?.customer?.cust_lname || ""}`.toLowerCase();
-      return (
-        String(tb.tb_id || "").includes(q) ||
-        String(tb.booking_booking_id || "").includes(q) ||
-        guestName.includes(q)
-      );
+  const todayStr = mauritiusToday();
+
+  const filteredManifests = manifests
+    .filter((trip) => {
+      if (dateScope === "upcoming") {
+        const tripDateStr = trip.trip_date ? instantToMauritiusParts(trip.trip_date).dateStr : "";
+        if (tripDateStr && tripDateStr < todayStr) return false;
+      }
+
+      const q = searchTerm.toLowerCase();
+      if (!q) return true;
+      const tourName = (trip.tour?.tour_name || "").toLowerCase();
+      const hasMatchingBooking = (trip.bookings || []).some((tb: any) => {
+        const guestName = `${tb.booking?.customer?.cust_fname || ""} ${tb.booking?.customer?.cust_lname || ""}`.toLowerCase();
+        return (
+          String(tb.tb_id || "").includes(q) ||
+          String(tb.booking_booking_id || "").includes(q) ||
+          guestName.includes(q)
+        );
+      });
+      return tourName.includes(q) || String(trip.trip_id).includes(q) || hasMatchingBooking;
+    })
+    .sort((a, b) => {
+      let cmp = 0;
+      if (sortBy === "number") {
+        cmp = Number(a.trip_id) - Number(b.trip_id);
+      } else if (sortBy === "status") {
+        const statusA = String(a.trip_status || "").toLowerCase();
+        const statusB = String(b.trip_status || "").toLowerCase();
+        cmp = statusA.localeCompare(statusB);
+      } else {
+        const timeA = a.trip_date ? new Date(a.trip_date).getTime() : 0;
+        const timeB = b.trip_date ? new Date(b.trip_date).getTime() : 0;
+        cmp = timeA - timeB;
+        if (cmp === 0) {
+          const startA = a.start_time ? new Date(a.start_time).getTime() : 0;
+          const startB = b.start_time ? new Date(b.start_time).getTime() : 0;
+          cmp = startA - startB;
+        }
+      }
+      return sortDir === "asc" ? cmp : -cmp;
     });
-    return tourName.includes(q) || String(trip.trip_id).includes(q) || hasMatchingBooking;
-  });
 
   return (
     <div className="space-y-6 pb-12">
@@ -131,14 +162,65 @@ export default function TripBookingsManifestPage() {
         </div>
       )}
 
-      <div className="relative max-w-md">
-        <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-        <Input
-          placeholder="Search by Tour name, Trip #, Booking #, or Guest..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="pl-9 bg-white"
-        />
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="relative flex-1 max-w-md">
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Input
+            placeholder="Search by Tour name, Trip #, Booking #, or Guest..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="pl-9 bg-white"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
+            <button
+              type="button"
+              onClick={() => setDateScope("upcoming")}
+              className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
+                dateScope === "upcoming"
+                  ? "bg-navy-900 text-white"
+                  : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              Today & Next Days
+            </button>
+            <button
+              type="button"
+              onClick={() => setDateScope("all")}
+              className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
+                dateScope === "all"
+                  ? "bg-navy-900 text-white"
+                  : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              All Dates
+            </button>
+          </div>
+
+          <Select value={sortBy} onValueChange={(v: "date" | "number" | "status") => setSortBy(v)}>
+            <SelectTrigger className="w-36 bg-white h-9 text-xs font-semibold">
+              <SelectValue placeholder="Sort by" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="date">Sort: Date</SelectItem>
+              <SelectItem value="number">Sort: Trip #</SelectItem>
+              <SelectItem value="status">Sort: Status</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setSortDir((prev) => (prev === "asc" ? "desc" : "asc"))}
+            className="h-9 gap-1.5 text-xs bg-white"
+          >
+            <ArrowUpDown className="h-3.5 w-3.5" />
+            {sortDir === "asc" ? "Asc" : "Desc"}
+          </Button>
+        </div>
       </div>
 
       {loading ? (

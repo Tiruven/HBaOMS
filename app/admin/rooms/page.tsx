@@ -13,8 +13,6 @@ import { Pencil, Trash2 } from "lucide-react";
 import { useUser } from "@clerk/nextjs";
 import { useStaffRole } from "@/lib/roleContext";
 import { supabase } from "@/lib/supabaseClient";
-import { fetchAllRoomsReadiness, RoomReadinessResult } from "@/lib/roomReadiness";
-import { formatMauritius } from "@/lib/time";
 
 export default function RoomsPage() {
   const { user } = useUser();
@@ -25,7 +23,6 @@ export default function RoomsPage() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [roomTypes, setRoomTypes] = useState<RoomType[]>([]);
   const [features, setFeatures] = useState<Feature[]>([]);
-  const [readinessMap, setReadinessMap] = useState<Record<number, RoomReadinessResult>>({});
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -34,14 +31,13 @@ export default function RoomsPage() {
 
   const fetchData = useCallback(async () => {
     try {
-      const [rRes, rtRes, fRes, readinessRes] = await Promise.all([
+      const [rRes, rtRes, fRes] = await Promise.all([
         supabase
           .from("room")
           .select("*, room_type(*), room_feature(feature(*))")
           .order("room_id"),
         supabase.from("room_type").select("*").order("room_type_id"),
         supabase.from("feature").select("*").order("feature_id"),
-        fetchAllRoomsReadiness(supabase),
       ]);
 
       if (!rRes.error && rRes.data) {
@@ -52,9 +48,6 @@ export default function RoomsPage() {
       }
       if (!fRes.error && fRes.data) {
         setFeatures(fRes.data);
-      }
-      if (readinessRes?.readinessByRoomId) {
-        setReadinessMap(readinessRes.readinessByRoomId);
       }
     } catch (err) {
       console.error("Error fetching rooms data:", err);
@@ -285,67 +278,15 @@ export default function RoomsPage() {
       cell: (row) => <span>{getRoomTypeName(row.room_type_room_type_id)}</span>,
     },
     {
-      header: "Operational Status",
-      cell: (row) => {
-        const info = readinessMap[row.room_id];
-        const status = info?.derivedStatus || row.room_status;
-        const badgeStyle =
-          status === "Available"
-            ? "bg-emerald-500 text-white"
-            : status === "Occupied"
-            ? "bg-blue-600 text-white"
-            : status === "Cleaning"
-            ? "bg-amber-500 text-white"
-            : "bg-red-600 text-white";
-        return (
-          <Badge className={`uppercase tracking-wider font-bold text-[10px] ${badgeStyle}`}>
-            {status}
-          </Badge>
-        );
-      },
-    },
-    {
-      header: "Housekeeping Status",
-      cell: (row) => {
-        const info = readinessMap[row.room_id];
-        if (!info) return <span className="text-xs text-slate-400">-</span>;
-        return (
-          <span className="text-xs font-medium text-slate-700">
-            {info.housekeepingStatus}
-            {info.cleaningActive && info.remainingMinutes > 0
-              ? ` (${info.remainingMinutes} min left)`
-              : ""}
-          </span>
-        );
-      },
-    },
-    {
-      header: "Maintenance Status",
-      cell: (row) => {
-        const info = readinessMap[row.room_id];
-        if (!info) return <span className="text-xs text-slate-400">-</span>;
-        const color =
-          info.maintenanceStatus === "Blocked (High/Urgent)"
-            ? "text-red-700 font-semibold"
-            : info.maintenanceStatus === "Low/Medium Open"
-            ? "text-amber-700 font-medium"
-            : "text-slate-600";
-        return <span className={`text-xs ${color}`}>{info.maintenanceStatus}</span>;
-      },
-    },
-    {
-      header: "Expected Ready",
-      cell: (row) => {
-        const info = readinessMap[row.room_id];
-        if (!info?.expectedReadyAt) {
-          return <span className="text-xs text-slate-400">-</span>;
-        }
-        return (
-          <span className="text-xs font-mono text-slate-700">
-            {formatMauritius(info.expectedReadyAt, "time")}
-          </span>
-        );
-      },
+      header: "Status",
+      cell: (row) => (
+        <Badge
+          variant={row.room_status === "Available" ? "success" : "destructive"}
+          className="uppercase tracking-wider font-bold"
+        >
+          {row.room_status}
+        </Badge>
+      ),
     },
     {
       header: "Features",
