@@ -7,7 +7,12 @@
 import { NextResponse } from "next/server";
 import { requireStaffRole } from "@/lib/staffAuth";
 import { fetchAllRoomsReadiness } from "@/lib/roomReadiness";
-import { nowInstant } from "@/lib/time";
+import {
+  nowInstant,
+  mauritiusToday,
+  addDaysToMauritiusDate,
+  instantToMauritiusParts,
+} from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
@@ -26,13 +31,63 @@ export async function GET() {
     }
 
     const { supabase, staff } = authCheck;
-    const [readinessPayload, hkRes] = await Promise.all([
+    const todayStr = mauritiusToday();
+    const forecastDays = [
+      todayStr,
+      addDaysToMauritiusDate(todayStr, 1),
+      addDaysToMauritiusDate(todayStr, 2),
+    ];
+
+    const [readinessPayload, hkRes, upcomingStaysRes] = await Promise.all([
       fetchAllRoomsReadiness(supabase),
       supabase
         .from("housekeeping_request")
         .select("*, room(room_id, room_desc, room_type(type, cleaning_minutes))")
         .order("created_at", { ascending: false }),
+      supabase
+        .from("check_in_out")
+        .select("room_room_id, check_out_date, actual_check_out, status, booking(booking_status)")
+        .gte("check_out_date", `${todayStr}T00:00:00+04:00`)
+        .lte("check_out_date", `${forecastDays[2]}T23:59:59+04:00`),
     ]);
+
+    const upcomingCheckoutsByDay: Record<string, number> = {
+      [forecastDays[0]]: 0,
+      [forecastDays[1]]: 0,
+      [forecastDays[2]]: 0,
+    };
+
+    const hourBuckets: Record<string, number> = {};
+    for (const s of (upcomingStaysRes.data || []) as any[]) {
+      const bStatus = s.booking?.booking_status;
+      if (bStatus === "Cancelled" || bStatus === "No Show") continue;
+      if (!s.check_out_date) continue;
+      const outParts = instantToMauritiusParts(s.check_out_date);
+      if (outParts.dateStr in upcomingCheckoutsByDay) {
+        upcomingCheckoutsByDay[outParts.dateStr] += 1;
+      }
+      if (outParts.dateStr === todayStr) {
+        const refInstant = s.actual_check_out || s.check_out_date;
+        const hParts = instantToMauritiusParts(refInstant);
+        const hourLabel = `${String(hParts.hour).padStart(2, "0")}:00`;
+        hourBuckets[hourLabel] = (hourBuckets[hourLabel] || 0) + 1;
+      }
+    }
+
+    // Include already completed check-outs from readinessPayload.todaysCheckouts if any had earlier check_out_date
+    for (const c of readinessPayload.todaysCheckouts) {
+      if (c.checkoutTime) {
+        const hParts = instantToMauritiusParts(c.checkoutTime);
+        const hourLabel = `${String(hParts.hour).padStart(2, "0")}:00`;
+        if (!hourBuckets[hourLabel]) {
+          hourBuckets[hourLabel] = 1;
+        }
+      }
+    }
+
+    const checkoutsByHour = Object.entries(hourBuckets)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([hour, count]) => ({ hour, count }));
 
     const cleaningRooms = readinessPayload.rooms
       .map((room: any) => ({
@@ -50,6 +105,8 @@ export async function GET() {
       housekeepingTableReady: readinessPayload.housekeepingTableReady && !hkRes.error,
       cleaningRooms,
       todaysCheckouts: readinessPayload.todaysCheckouts,
+      upcomingCheckoutsByDay,
+      checkoutsByHour,
       requests: hkRes.error ? [] : hkRes.data || [],
       allRooms: readinessPayload.rooms,
       readinessByRoomId: readinessPayload.readinessByRoomId,

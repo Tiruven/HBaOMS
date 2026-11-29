@@ -13,3 +13,11 @@ export type { UsePaginationOptions, UsePaginationResult } from "./usePagination"
 export { Pagination } from "./Pagination";
 export { FilterBar } from "./FilterBar";
 export type { FilterStatusOption, FilterDateRangeProps } from "./FilterBar";
+export { CalendarStrip } from "./CalendarStrip";
+export type { CalendarStripDayMetric } from "./CalendarStrip";
+export { MonthCalendar } from "./MonthCalendar";
+export type { CalendarDotTone, CalendarDayMarker } from "./MonthCalendar";
+export { Timeline } from "./Timeline";
+export type { TimelineItem, TimelineDotTone } from "./Timeline";
+export { StaffBarChart, StaffDonutChart } from "./StaffCharts";
+export type { StaffBarDatum, StaffDonutDatum } from "./StaffCharts";
