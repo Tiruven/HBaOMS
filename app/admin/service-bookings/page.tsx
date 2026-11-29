@@ -15,6 +15,14 @@ import {
   instantToMauritiusParts,
   formatMauritius,
 } from "@/lib/time";
+import { validateDateRange } from "@/lib/staffValidation";
+import {
+  FilterBar,
+  Pagination,
+  StatusBadge,
+  usePagination,
+  useToast,
+} from "@/components/staff";
 import { SkeletonTable } from "@/components/shared/SkeletonTable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,17 +44,15 @@ import {
 } from "@/components/ui/select";
 import {
   Plus,
-  Search,
   Trash2,
   Edit,
-  ConciergeBell,
-  CheckCircle,
-  Clock,
   XCircle,
   AlertCircle,
   Loader2,
   UtensilsCrossed,
 } from "lucide-react";
+
+const SERVICE_STATUS_FILTERS = ["All", "Pending", "In Progress", "Completed", "Cancelled"];
 
 interface MealPlanRoom {
   roomId: number;
@@ -65,6 +71,7 @@ interface MealPlanRoom {
 export default function ServiceBookingsPage() {
   const { user } = useUser();
   const { role } = useStaffRole();
+  const { toast } = useToast();
   const isAdmin = role === "Admin";
 
   const [sbList, setSbList] = useState<ServiceBooking[]>([]);
@@ -73,6 +80,9 @@ export default function ServiceBookingsPage() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [searchTerm, setSearchTerm] = useState<string>("");
+  const [statusFilter, setStatusFilter] = useState<string>("All");
+  const [dateFrom, setDateFrom] = useState<string>("");
+  const [dateTo, setDateTo] = useState<string>("");
   const [activeTab, setActiveTab] = useState<"services" | "meal-plans">("services");
   const [updatingSbId, setUpdatingSbId] = useState<number | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -131,7 +141,6 @@ export default function ServiceBookingsPage() {
 
   const handleQuickStatusChange = async (sbId: number, status: ServiceBooking["sb_status"]) => {
     setUpdatingSbId(sbId);
-    setFeedbackMsg(null);
     try {
       const res = await fetch("/api/operations/services", {
         method: "PATCH",
@@ -140,10 +149,10 @@ export default function ServiceBookingsPage() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to update status.");
-      setFeedbackMsg({ type: "success", text: `Service booking #${sbId} updated to ${status}.` });
+      toast({ variant: "success", description: `Service booking #${sbId} updated to ${status}.` });
       await fetchData();
     } catch (err: any) {
-      setFeedbackMsg({ type: "error", text: err.message || "Failed to update status." });
+      toast({ variant: "error", description: err.message || "Failed to update status." });
     } finally {
       setUpdatingSbId(null);
     }
@@ -300,27 +309,45 @@ export default function ServiceBookingsPage() {
     }
   };
 
+  const dateValidation = validateDateRange(dateFrom, dateTo);
+
   const filtered = sbList.filter((sb) => {
+    if (statusFilter !== "All" && sb.sb_status !== statusFilter) return false;
+    if (dateValidation.valid && (dateFrom || dateTo)) {
+      const sDateStr = sb.service_date ? instantToMauritiusParts(sb.service_date).dateStr : "";
+      if (dateFrom && sDateStr < dateFrom) return false;
+      if (dateTo && sDateStr > dateTo) return false;
+    }
     const search = searchTerm.toLowerCase();
     const serviceName = (sb.service?.service_name || "").toLowerCase();
     const custName = `${sb.booking?.customer?.cust_fname || ""} ${sb.booking?.customer?.cust_lname || ""}`.toLowerCase();
     return String(sb.sb_id).includes(search) || serviceName.includes(search) || custName.includes(search);
   });
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case "Pending":
-        return <Badge className="bg-amber-500 text-white gap-1"><Clock className="h-3 w-3" /> Pending</Badge>;
-      case "In Progress":
-        return <Badge className="bg-blue-600 text-white gap-1"><Clock className="h-3 w-3" /> In Progress</Badge>;
-      case "Completed":
-        return <Badge className="bg-emerald-500 text-white gap-1"><CheckCircle className="h-3 w-3" /> Completed</Badge>;
-      case "Cancelled":
-        return <Badge className="bg-red-500 text-white gap-1"><XCircle className="h-3 w-3" /> Cancelled</Badge>;
-      default:
-        return <Badge variant="outline">{status}</Badge>;
-    }
-  };
+  const filteredMealPlanRooms = mealPlanRooms.filter((rm) => {
+    const q = searchTerm.toLowerCase();
+    if (!q) return true;
+    return (
+      String(rm.roomId).includes(q) ||
+      rm.roomDesc.toLowerCase().includes(q) ||
+      rm.roomType.toLowerCase().includes(q) ||
+      rm.boardType.toLowerCase().includes(q)
+    );
+  });
+
+  const sbPagination = usePagination(filtered, {
+    defaultPageSize: 10,
+    syncToUrl: true,
+    resetKey: `${searchTerm}|${statusFilter}|${dateFrom}|${dateTo}`,
+  });
+
+  const mealPagination = usePagination(filteredMealPlanRooms, {
+    defaultPageSize: 10,
+    syncToUrl: false,
+    resetKey: searchTerm,
+  });
+
+  const hasActiveFilters = Boolean(searchTerm || statusFilter !== "All" || dateFrom || dateTo);
 
   return (
     <div className="space-y-6">
@@ -381,73 +408,115 @@ export default function ServiceBookingsPage() {
         </div>
       )}
 
-      <div className="relative max-w-md">
-        <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-        <Input
-          placeholder="Search by Service Booking ID, Service name or Guest..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="pl-9 bg-white"
-        />
-      </div>
+      <FilterBar
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder={
+          activeTab === "services"
+            ? "Search by Service Booking ID, Service name or Guest..."
+            : "Search by Room #, Room Type, or HB/FB..."
+        }
+        statusOptions={
+          activeTab === "services"
+            ? SERVICE_STATUS_FILTERS.map((st) => ({
+                value: st,
+                label: st,
+                count: st === "All" ? sbList.length : sbList.filter((sb) => sb.sb_status === st).length,
+              }))
+            : undefined
+        }
+        statusValue={statusFilter}
+        onStatusChange={setStatusFilter}
+        dateRange={
+          activeTab === "services"
+            ? {
+                from: dateFrom,
+                to: dateTo,
+                onFromChange: setDateFrom,
+                onToChange: setDateTo,
+                label: "Service Date",
+              }
+            : undefined
+        }
+        hasActiveFilters={hasActiveFilters}
+        onReset={() => {
+          setSearchTerm("");
+          setStatusFilter("All");
+          setDateFrom("");
+          setDateTo("");
+        }}
+      />
 
       {loading ? (
         <SkeletonTable rows={5} columns={8} />
       ) : activeTab === "meal-plans" ? (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="p-4 border-b border-slate-200 bg-slate-50/70">
-            <h2 className="font-bold text-navy-900 text-sm flex items-center gap-2">
-              <UtensilsCrossed className="h-4 w-4 text-[#A37836]" />
-              Half Board (HB) & Full Board (FB) Room Stays
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Rooms with meal plans active or arriving soon. Shows room, plan, headcount, and stay dates only.
-            </p>
-          </div>
-          {mealPlanRooms.length === 0 ? (
-            <div className="p-8 text-center text-slate-400 text-sm">
-              No active or upcoming Half Board / Full Board room stays.
+        <div className="space-y-4">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="p-4 border-b border-slate-200 bg-slate-50/70">
+              <h2 className="font-bold text-navy-900 text-sm flex items-center gap-2">
+                <UtensilsCrossed className="h-4 w-4 text-[#A37836]" />
+                Half Board (HB) & Full Board (FB) Room Stays
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Rooms with meal plans active or arriving soon. Shows room, plan, headcount, and stay dates only.
+              </p>
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold border-b border-slate-200">
-                  <tr>
-                    <th className="px-4 py-3">Room</th>
-                    <th className="px-4 py-3">Room Type</th>
-                    <th className="px-4 py-3">Meal Plan</th>
-                    <th className="px-4 py-3">Guests</th>
-                    <th className="px-4 py-3">Stay Dates</th>
-                    <th className="px-4 py-3">Stay Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {mealPlanRooms.map((rm) => (
-                    <tr key={`${rm.bookingId}-${rm.roomId}`} className="hover:bg-slate-50/50">
-                      <td className="px-4 py-3 font-semibold text-navy-900">
-                        #{rm.roomId} - {rm.roomDesc}
-                      </td>
-                      <td className="px-4 py-3 text-slate-600">{rm.roomType}</td>
-                      <td className="px-4 py-3">
-                        <Badge className={rm.boardType === "FB" ? "bg-[#A37836] text-white" : "bg-navy-900 text-white"}>
-                          {rm.boardType === "FB" ? "Full Board (FB)" : "Half Board (HB)"}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3 text-slate-700 font-medium">
-                        {rm.numAdults} Adults{rm.numChildren > 0 ? `, ${rm.numChildren} Children` : ""}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-600">
-                        {formatDate(rm.checkInDate)} to {formatDate(rm.checkOutDate)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge variant="outline">{rm.stayStatus}</Badge>
-                      </td>
+            {mealPagination.pageItems.length === 0 ? (
+              <div className="p-8 text-center text-slate-400 text-sm">
+                No active or upcoming Half Board / Full Board room stays match your search.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold border-b border-slate-200">
+                    <tr>
+                      <th className="px-4 py-3">Room</th>
+                      <th className="px-4 py-3">Room Type</th>
+                      <th className="px-4 py-3">Meal Plan</th>
+                      <th className="px-4 py-3">Guests</th>
+                      <th className="px-4 py-3">Stay Dates</th>
+                      <th className="px-4 py-3">Stay Status</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {mealPagination.pageItems.map((rm) => (
+                      <tr key={`${rm.bookingId}-${rm.roomId}`} className="hover:bg-slate-50/50">
+                        <td className="px-4 py-3 font-semibold text-navy-900">
+                          #{rm.roomId} - {rm.roomDesc}
+                        </td>
+                        <td className="px-4 py-3 text-slate-600">{rm.roomType}</td>
+                        <td className="px-4 py-3">
+                          <Badge className={rm.boardType === "FB" ? "bg-[#A37836] text-white" : "bg-navy-900 text-white"}>
+                            {rm.boardType === "FB" ? "Full Board (FB)" : "Half Board (HB)"}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3 text-slate-700 font-medium">
+                          {rm.numAdults} Adults{rm.numChildren > 0 ? `, ${rm.numChildren} Children` : ""}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-slate-600">
+                          {formatDate(rm.checkInDate)} to {formatDate(rm.checkOutDate)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <StatusBadge status={rm.stayStatus} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+          <Pagination
+            page={mealPagination.page}
+            pageSize={mealPagination.pageSize}
+            pageCount={mealPagination.pageCount}
+            totalItems={mealPagination.totalItems}
+            startIndex={mealPagination.startIndex}
+            endIndex={mealPagination.endIndex}
+            onPageChange={mealPagination.setPage}
+            onPageSizeChange={mealPagination.setPageSize}
+            itemLabel="meal plan rooms"
+          />
         </div>
       ) : (
         <>
@@ -466,14 +535,14 @@ export default function ServiceBookingsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {filtered.length === 0 ? (
+                {sbPagination.pageItems.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
                       No service bookings found.
                     </td>
                   </tr>
                 ) : (
-                  filtered.map((sb) => (
+                  sbPagination.pageItems.map((sb) => (
                     <tr key={sb.sb_id} className="hover:bg-slate-50/50">
                       <td className="px-4 py-3 font-mono font-bold text-navy-900">#{sb.sb_id}</td>
                       <td className="px-4 py-3">
@@ -489,7 +558,7 @@ export default function ServiceBookingsPage() {
                       </td>
                       <td className="px-4 py-3 text-slate-700 font-semibold">{sb.num_person}</td>
                       <td className="px-4 py-3 font-bold text-emerald-600">{formatCurrency(sb.total_amount)}</td>
-                      <td className="px-4 py-3">{getStatusBadge(sb.sb_status)}</td>
+                      <td className="px-4 py-3"><StatusBadge status={sb.sb_status} /></td>
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex items-center justify-end gap-1.5">
                           <select
@@ -532,11 +601,11 @@ export default function ServiceBookingsPage() {
           </div>
 
           <div className="md:hidden space-y-4">
-            {filtered.map((sb) => (
+            {sbPagination.pageItems.map((sb) => (
               <div key={sb.sb_id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2">
                 <div className="flex justify-between items-center">
                   <span className="font-mono font-bold text-xs text-[#A37836]">SB #{sb.sb_id}</span>
-                  {getStatusBadge(sb.sb_status)}
+                  <StatusBadge status={sb.sb_status} />
                 </div>
                 <div className="font-bold text-navy-900">{sb.service?.service_name}</div>
                 <div className="text-xs text-slate-600 flex justify-between">
@@ -570,6 +639,18 @@ export default function ServiceBookingsPage() {
               </div>
             ))}
           </div>
+
+          <Pagination
+            page={sbPagination.page}
+            pageSize={sbPagination.pageSize}
+            pageCount={sbPagination.pageCount}
+            totalItems={sbPagination.totalItems}
+            startIndex={sbPagination.startIndex}
+            endIndex={sbPagination.endIndex}
+            onPageChange={sbPagination.setPage}
+            onPageSizeChange={sbPagination.setPageSize}
+            itemLabel="service bookings"
+          />
         </>
       )}
 

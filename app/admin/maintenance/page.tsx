@@ -5,6 +5,15 @@ import React, { useEffect, useState, useCallback } from "react";
 import { useStaffRole } from "@/lib/roleContext";
 import { formatDate } from "@/lib/utils";
 import { mauritiusToday, instantToMauritiusParts } from "@/lib/time";
+import { validateDateRange, validateMaxLength } from "@/lib/staffValidation";
+import {
+  FilterBar,
+  Pagination,
+  StatusBadge,
+  ErrorBanner,
+  usePagination,
+  useToast,
+} from "@/components/staff";
 import { SkeletonTable } from "@/components/shared/SkeletonTable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,24 +36,28 @@ import {
 } from "@/components/ui/select";
 import {
   Plus,
-  Search,
   Edit,
   AlertTriangle,
-  CheckCircle,
-  Clock,
   Wrench,
 } from "lucide-react";
 
+const MAINT_STATUS_FILTERS = ["All", "Pending", "In Progress", "Completed", "Cancelled"];
+
 export default function MaintenancePage() {
   const { role } = useStaffRole();
+  const { toast } = useToast();
   const canWrite = role === "Admin" || role === "Maintenance Supervisor";
 
   const [requests, setRequests] = useState<any[]>([]);
   const [rooms, setRooms] = useState<any[]>([]);
   const [blockedAlerts, setBlockedAlerts] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string>("");
   const [searchTerm, setSearchTerm] = useState<string>("");
-  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [statusFilter, setStatusFilter] = useState<string>("All");
+  const [priorityFilter, setPriorityFilter] = useState<string>("All");
+  const [dateFrom, setDateFrom] = useState<string>("");
+  const [dateTo, setDateTo] = useState<string>("");
 
   // Modal
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
@@ -61,6 +74,7 @@ export default function MaintenancePage() {
 
   const fetchData = useCallback(async () => {
     setLoading(true);
+    setLoadError("");
     try {
       const res = await fetch("/api/operations/maintenance", { cache: "no-store" });
       const json = await res.json();
@@ -69,7 +83,7 @@ export default function MaintenancePage() {
       setRooms(json.rooms || []);
       setBlockedAlerts(json.blockedRoomAlerts || []);
     } catch (err: any) {
-      setFeedback({ type: "error", text: err.message });
+      setLoadError(err.message || "Failed to fetch maintenance requests");
     } finally {
       setLoading(false);
     }
@@ -111,7 +125,6 @@ export default function MaintenancePage() {
     maintenanceId: number,
     updates: { status?: string; priority?: string }
   ) => {
-    setFeedback(null);
     try {
       const res = await fetch("/api/operations/maintenance", {
         method: "PATCH",
@@ -120,13 +133,13 @@ export default function MaintenancePage() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Update failed");
-      setFeedback({
-        type: "success",
-        text: `Ticket #${maintenanceId} updated. Room status is now "${json.roomStatus}".`,
+      toast({
+        variant: "success",
+        description: `Ticket #${maintenanceId} updated. Room status is now "${json.roomStatus}".`,
       });
       await fetchData();
     } catch (err: any) {
-      setFeedback({ type: "error", text: err.message });
+      toast({ variant: "error", description: err.message || "Update failed" });
     }
   };
 
@@ -135,6 +148,11 @@ export default function MaintenancePage() {
     setFormError("");
     if (!roomId || !mrDesc.trim()) {
       setFormError("Please select a room and enter a description.");
+      return;
+    }
+    const lenError = validateMaxLength(mrDesc, 500, "Description");
+    if (lenError) {
+      setFormError(lenError);
       return;
     }
 
@@ -154,9 +172,9 @@ export default function MaintenancePage() {
         });
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || "Failed to update ticket");
-        setFeedback({
-          type: "success",
-          text: `Ticket updated. Room #${roomId} status is now "${json.roomStatus}".`,
+        toast({
+          variant: "success",
+          description: `Ticket updated. Room #${roomId} status is now "${json.roomStatus}".`,
         });
       } else {
         const res = await fetch("/api/operations/maintenance", {
@@ -172,9 +190,9 @@ export default function MaintenancePage() {
         });
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || "Failed to create ticket");
-        setFeedback({
-          type: "success",
-          text: `Ticket created and logged under your staff account. Room #${roomId} status: "${json.roomStatus}".`,
+        toast({
+          variant: "success",
+          description: `Ticket created and logged under your staff account. Room #${roomId} status: "${json.roomStatus}".`,
         });
       }
 
@@ -187,12 +205,34 @@ export default function MaintenancePage() {
     }
   };
 
+  const normalizeMaintStatus = (s: string) =>
+    s === "Open" ? "Pending" : s === "Resolved" ? "Completed" : s;
+
+  const dateValidation = validateDateRange(dateFrom, dateTo);
+
   const filtered = requests.filter((r) => {
+    const normalized = normalizeMaintStatus(r.request_status || "Pending");
+    if (statusFilter !== "All" && normalized !== statusFilter) return false;
+    if (priorityFilter !== "All" && r.priority !== priorityFilter) return false;
+    if (dateValidation.valid && (dateFrom || dateTo)) {
+      const rDateStr = r.request_date ? instantToMauritiusParts(r.request_date).dateStr : "";
+      if (dateFrom && rDateStr < dateFrom) return false;
+      if (dateTo && rDateStr > dateTo) return false;
+    }
     const search = searchTerm.toLowerCase();
     const id = String(r.maintenance_id || r.mr_id || "");
     const roomInfo = `room ${r.room_room_id} ${r.room?.room_desc || ""}`.toLowerCase();
     return id.includes(search) || roomInfo.includes(search) || (r.mr_desc || "").toLowerCase().includes(search);
   });
+
+  const pagination = usePagination(filtered, {
+    defaultPageSize: 10,
+    resetKey: `${searchTerm}|${statusFilter}|${priorityFilter}|${dateFrom}|${dateTo}`,
+  });
+
+  const hasActiveFilters = Boolean(
+    searchTerm || statusFilter !== "All" || priorityFilter !== "All" || dateFrom || dateTo
+  );
 
   const getPriorityBadge = (p: string) => {
     switch (p) {
@@ -238,144 +278,172 @@ export default function MaintenancePage() {
         </div>
       )}
 
-      {feedback && (
-        <div
-          className={`p-3 rounded-xl text-xs font-semibold flex items-center gap-2 ${
-            feedback.type === "success"
-              ? "bg-emerald-50 border border-emerald-200 text-emerald-800"
-              : "bg-red-50 border border-red-200 text-red-700"
-          }`}
-        >
-          {feedback.type === "success" ? <CheckCircle className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
-          <span>{feedback.text}</span>
-        </div>
-      )}
+      <ErrorBanner message={loadError} onRetry={fetchData} onDismiss={() => setLoadError("")} />
 
-      <div className="relative max-w-md">
-        <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-        <Input
-          placeholder="Search by Ticket ID, Room, description..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="pl-9 bg-white"
-        />
-      </div>
+      <FilterBar
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder="Search by Ticket ID, Room, or description..."
+        statusOptions={MAINT_STATUS_FILTERS.map((st) => ({
+          value: st,
+          label: st,
+          count:
+            st === "All"
+              ? requests.length
+              : requests.filter((r) => normalizeMaintStatus(r.request_status || "Pending") === st).length,
+        }))}
+        statusValue={statusFilter}
+        onStatusChange={setStatusFilter}
+        dateRange={{
+          from: dateFrom,
+          to: dateTo,
+          onFromChange: setDateFrom,
+          onToChange: setDateTo,
+          label: "Reported",
+        }}
+        extraControls={
+          <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+            <SelectTrigger className="w-36 bg-white h-9 text-xs font-semibold">
+              <SelectValue placeholder="Priority" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="All">All Priorities</SelectItem>
+              <SelectItem value="Urgent">Urgent</SelectItem>
+              <SelectItem value="High">High</SelectItem>
+              <SelectItem value="Medium">Medium</SelectItem>
+              <SelectItem value="Low">Low</SelectItem>
+            </SelectContent>
+          </Select>
+        }
+        hasActiveFilters={hasActiveFilters}
+        onReset={() => {
+          setSearchTerm("");
+          setStatusFilter("All");
+          setPriorityFilter("All");
+          setDateFrom("");
+          setDateTo("");
+        }}
+      />
 
       {loading ? (
         <SkeletonTable rows={5} columns={7} />
       ) : (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold border-b border-slate-200">
-              <tr>
-                <th className="px-4 py-3">ID</th>
-                <th className="px-4 py-3">Room & Description</th>
-                <th className="px-4 py-3">Priority</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Room Availability</th>
-                <th className="px-4 py-3">Logged By (Staff)</th>
-                {canWrite && <th className="px-4 py-3 text-right">Edit</th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200">
-              {filtered.length === 0 ? (
+        <div className="space-y-4">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold border-b border-slate-200">
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
-                    No maintenance tickets found.
-                  </td>
+                  <th className="px-4 py-3">ID</th>
+                  <th className="px-4 py-3">Room & Description</th>
+                  <th className="px-4 py-3">Priority</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Room Availability</th>
+                  <th className="px-4 py-3">Logged By (Staff)</th>
+                  {canWrite && <th className="px-4 py-3 text-right">Edit</th>}
                 </tr>
-              ) : (
-                filtered.map((r) => {
-                  const ticketId = Number(r.maintenance_id || r.mr_id);
-                  const currentStatus =
-                    r.request_status === "Open"
-                      ? "Pending"
-                      : r.request_status === "Resolved"
-                      ? "Completed"
-                      : r.request_status;
-                  const staffLabel = r.staff
-                    ? `${r.staff.staff_fname} ${r.staff.staff_lname}`
-                    : r.created_by || "System";
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {pagination.pageItems.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
+                      No maintenance tickets found.
+                    </td>
+                  </tr>
+                ) : (
+                  pagination.pageItems.map((r) => {
+                    const ticketId = Number(r.maintenance_id || r.mr_id);
+                    const currentStatus = normalizeMaintStatus(r.request_status || "Pending");
+                    const staffLabel = r.staff
+                      ? `${r.staff.staff_fname} ${r.staff.staff_lname}`
+                      : r.created_by || "System";
 
-                  return (
-                    <tr key={ticketId} className="hover:bg-slate-50/50">
-                      <td className="px-4 py-3 font-mono font-bold text-navy-900">#{ticketId}</td>
-                      <td className="px-4 py-3">
-                        <div className="font-semibold text-slate-800">
-                          Room #{r.room_room_id} {r.room?.room_desc ? `(${r.room.room_desc})` : ""}
-                        </div>
-                        <div className="text-xs text-slate-500 max-w-xs">{r.mr_desc}</div>
-                        <div className="text-[10px] text-slate-400 mt-0.5">{formatDate(r.request_date)}</div>
-                      </td>
-                      <td className="px-4 py-3">
-                        {canWrite ? (
-                          <Select
-                            value={r.priority}
-                            onValueChange={(val) => handleInlineUpdate(ticketId, { priority: val })}
-                          >
-                            <SelectTrigger className="h-8 w-44 text-xs">
-                              <SelectValue>{getPriorityBadge(r.priority)}</SelectValue>
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="Low">Low (Does Not Block)</SelectItem>
-                              <SelectItem value="Medium">Medium (Does Not Block)</SelectItem>
-                              <SelectItem value="High">High (Blocks Room)</SelectItem>
-                              <SelectItem value="Urgent">Urgent (Blocks Room)</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        ) : (
-                          getPriorityBadge(r.priority)
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        {canWrite ? (
-                          <Select
-                            value={currentStatus}
-                            onValueChange={(val) => handleInlineUpdate(ticketId, { status: val })}
-                          >
-                            <SelectTrigger className="h-8 w-36 text-xs">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="Pending">Pending</SelectItem>
-                              <SelectItem value="In Progress">In Progress</SelectItem>
-                              <SelectItem value="Completed">Completed</SelectItem>
-                              <SelectItem value="Cancelled">Cancelled</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        ) : (
-                          <Badge variant="outline">{currentStatus}</Badge>
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge
-                          variant={r.room?.room_status === "Maintenance" ? "destructive" : "success"}
-                          className="text-[11px]"
-                        >
-                          {r.room?.room_status || "Available"}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-600">
-                        <div>{staffLabel}</div>
-                        {r.staff?.is_active === "N" && (
-                          <Badge variant="outline" className="text-[10px] text-slate-400 mt-0.5">
-                            Inactive Staff
-                          </Badge>
-                        )}
-                      </td>
-                      {canWrite && (
-                        <td className="px-4 py-3 text-right">
-                          <Button variant="ghost" size="sm" onClick={() => handleOpenEdit(r)}>
-                            <Edit className="h-4 w-4 text-slate-600" />
-                          </Button>
+                    return (
+                      <tr key={ticketId} className="hover:bg-slate-50/50">
+                        <td className="px-4 py-3 font-mono font-bold text-navy-900">#{ticketId}</td>
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-slate-800">
+                            Room #{r.room_room_id} {r.room?.room_desc ? `(${r.room.room_desc})` : ""}
+                          </div>
+                          <div className="text-xs text-slate-500 max-w-xs">{r.mr_desc}</div>
+                          <div className="text-[10px] text-slate-400 mt-0.5">{formatDate(r.request_date)}</div>
                         </td>
-                      )}
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+                        <td className="px-4 py-3">
+                          {canWrite ? (
+                            <Select
+                              value={r.priority}
+                              onValueChange={(val) => handleInlineUpdate(ticketId, { priority: val })}
+                            >
+                              <SelectTrigger className="h-8 w-44 text-xs">
+                                <SelectValue>{getPriorityBadge(r.priority)}</SelectValue>
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="Low">Low (Does Not Block)</SelectItem>
+                                <SelectItem value="Medium">Medium (Does Not Block)</SelectItem>
+                                <SelectItem value="High">High (Blocks Room)</SelectItem>
+                                <SelectItem value="Urgent">Urgent (Blocks Room)</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            getPriorityBadge(r.priority)
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          {canWrite ? (
+                            <Select
+                              value={currentStatus}
+                              onValueChange={(val) => handleInlineUpdate(ticketId, { status: val })}
+                            >
+                              <SelectTrigger className="h-8 w-36 text-xs">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="Pending">Pending</SelectItem>
+                                <SelectItem value="In Progress">In Progress</SelectItem>
+                                <SelectItem value="Completed">Completed</SelectItem>
+                                <SelectItem value="Cancelled">Cancelled</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            <StatusBadge status={currentStatus} />
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <StatusBadge status={r.room?.room_status || "Available"} />
+                        </td>
+                        <td className="px-4 py-3 text-xs text-slate-600">
+                          <div>{staffLabel}</div>
+                          {r.staff?.is_active === "N" && (
+                            <Badge variant="outline" className="text-[10px] text-slate-400 mt-0.5">
+                              Inactive Staff
+                            </Badge>
+                          )}
+                        </td>
+                        {canWrite && (
+                          <td className="px-4 py-3 text-right">
+                            <Button variant="ghost" size="sm" onClick={() => handleOpenEdit(r)}>
+                              <Edit className="h-4 w-4 text-slate-600" />
+                            </Button>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <Pagination
+            page={pagination.page}
+            pageSize={pagination.pageSize}
+            pageCount={pagination.pageCount}
+            totalItems={pagination.totalItems}
+            startIndex={pagination.startIndex}
+            endIndex={pagination.endIndex}
+            onPageChange={pagination.setPage}
+            onPageSizeChange={pagination.setPageSize}
+            itemLabel="tickets"
+          />
         </div>
       )}
 

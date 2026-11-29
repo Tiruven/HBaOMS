@@ -5,9 +5,17 @@ import React, { useEffect, useState, useCallback } from "react";
 import { useStaffRole } from "@/lib/roleContext";
 import { formatDate } from "@/lib/utils";
 import { formatMauritius, mauritiusToday, instantToMauritiusParts } from "@/lib/time";
+import { validateDateRange } from "@/lib/staffValidation";
+import {
+  FilterBar,
+  Pagination,
+  StatusBadge,
+  ErrorBanner,
+  usePagination,
+  useToast,
+} from "@/components/staff";
 import { SkeletonTable } from "@/components/shared/SkeletonTable";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
   Select,
@@ -16,17 +24,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Search, Compass, Users, RefreshCw, CheckCircle, ArrowUpDown } from "lucide-react";
+import { Compass, Users, RefreshCw, ArrowUpDown } from "lucide-react";
+
+const TRIP_STATUS_FILTERS = ["All", "Pending", "In Progress", "Completed", "Cancelled"];
 
 export default function TripBookingsManifestPage() {
   const { role } = useStaffRole();
+  const { toast } = useToast();
   const [manifests, setManifests] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [searchTerm, setSearchTerm] = useState<string>("");
+  const [statusFilter, setStatusFilter] = useState<string>("All");
   const [dateScope, setDateScope] = useState<"upcoming" | "all">("upcoming");
+  const [dateFrom, setDateFrom] = useState<string>("");
+  const [dateTo, setDateTo] = useState<string>("");
   const [sortBy, setSortBy] = useState<"date" | "number" | "status">("date");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
-  const [feedback, setFeedback] = useState<string>("");
   const [error, setError] = useState<string>("");
 
   const fetchData = useCallback(async () => {
@@ -50,7 +63,6 @@ export default function TripBookingsManifestPage() {
 
   const handleUpdateTripStatus = async (tripId: number, status: string) => {
     setError("");
-    setFeedback("");
     try {
       const res = await fetch("/api/operations/activities", {
         method: "PATCH",
@@ -59,10 +71,10 @@ export default function TripBookingsManifestPage() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to update trip status");
-      setFeedback(`Trip #${tripId} status updated to ${status}.`);
+      toast({ variant: "success", description: `Trip #${tripId} status updated to ${status}.` });
       await fetchData();
     } catch (err: any) {
-      setError(err.message);
+      toast({ variant: "error", description: err.message });
     }
   };
 
@@ -71,7 +83,6 @@ export default function TripBookingsManifestPage() {
     status: string
   ) => {
     setError("");
-    setFeedback("");
     try {
       const res = await fetch("/api/operations/activities", {
         method: "PATCH",
@@ -86,20 +97,31 @@ export default function TripBookingsManifestPage() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to update booking status");
-      setFeedback(`Excursion booking status updated to ${status}.`);
+      toast({ variant: "success", description: `Excursion booking status updated to ${status}.` });
       await fetchData();
     } catch (err: any) {
-      setError(err.message);
+      toast({ variant: "error", description: err.message });
     }
   };
 
+  const normalizeTripStatus = (s?: string | null) =>
+    s === "Scheduled" ? "Pending" : s === "Ongoing" ? "In Progress" : s || "Pending";
+
   const todayStr = mauritiusToday();
+  const dateValidation = validateDateRange(dateFrom, dateTo);
 
   const filteredManifests = manifests
     .filter((trip) => {
-      if (dateScope === "upcoming") {
-        const tripDateStr = trip.trip_date ? instantToMauritiusParts(trip.trip_date).dateStr : "";
-        if (tripDateStr && tripDateStr < todayStr) return false;
+      const tripDateStr = trip.trip_date ? instantToMauritiusParts(trip.trip_date).dateStr : "";
+      if (dateScope === "upcoming" && tripDateStr && tripDateStr < todayStr) {
+        return false;
+      }
+      if (dateValidation.valid && (dateFrom || dateTo)) {
+        if (dateFrom && tripDateStr < dateFrom) return false;
+        if (dateTo && tripDateStr > dateTo) return false;
+      }
+      if (statusFilter !== "All" && normalizeTripStatus(trip.trip_status) !== statusFilter) {
+        return false;
       }
 
       const q = searchTerm.toLowerCase();
@@ -136,6 +158,15 @@ export default function TripBookingsManifestPage() {
       return sortDir === "asc" ? cmp : -cmp;
     });
 
+  const pagination = usePagination(filteredManifests, {
+    defaultPageSize: 10,
+    resetKey: `${searchTerm}|${statusFilter}|${dateScope}|${dateFrom}|${dateTo}|${sortBy}|${sortDir}`,
+  });
+
+  const hasActiveFilters = Boolean(
+    searchTerm || statusFilter !== "All" || dateScope !== "upcoming" || dateFrom || dateTo
+  );
+
   return (
     <div className="space-y-6 pb-12">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
@@ -150,94 +181,101 @@ export default function TripBookingsManifestPage() {
         </Button>
       </div>
 
-      {feedback && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-semibold flex items-center gap-2">
-          <CheckCircle className="h-4 w-4 text-emerald-600" /> {feedback}
-        </div>
-      )}
+      <ErrorBanner message={error} onRetry={fetchData} onDismiss={() => setError("")} />
 
-      {error && (
-        <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-xs font-semibold">
-          {error}
-        </div>
-      )}
+      <FilterBar
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder="Search by Tour name, Trip #, Booking #, or Guest..."
+        statusOptions={TRIP_STATUS_FILTERS.map((st) => ({
+          value: st,
+          label: st,
+          count:
+            st === "All"
+              ? manifests.length
+              : manifests.filter((t) => normalizeTripStatus(t.trip_status) === st).length,
+        }))}
+        statusValue={statusFilter}
+        onStatusChange={setStatusFilter}
+        dateRange={{
+          from: dateFrom,
+          to: dateTo,
+          onFromChange: setDateFrom,
+          onToChange: setDateTo,
+          label: "Trip Date",
+        }}
+        extraControls={
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
+              <button
+                type="button"
+                onClick={() => setDateScope("upcoming")}
+                className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
+                  dateScope === "upcoming"
+                    ? "bg-navy-900 text-white"
+                    : "text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                Today & Next Days
+              </button>
+              <button
+                type="button"
+                onClick={() => setDateScope("all")}
+                className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
+                  dateScope === "all"
+                    ? "bg-navy-900 text-white"
+                    : "text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                All Dates
+              </button>
+            </div>
 
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <Input
-            placeholder="Search by Tour name, Trip #, Booking #, or Guest..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-9 bg-white"
-          />
-        </div>
+            <Select value={sortBy} onValueChange={(v: "date" | "number" | "status") => setSortBy(v)}>
+              <SelectTrigger className="w-32 bg-white h-9 text-xs font-semibold">
+                <SelectValue placeholder="Sort by" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="date">Sort: Date</SelectItem>
+                <SelectItem value="number">Sort: Trip #</SelectItem>
+                <SelectItem value="status">Sort: Status</SelectItem>
+              </SelectContent>
+            </Select>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
-            <button
+            <Button
               type="button"
-              onClick={() => setDateScope("upcoming")}
-              className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
-                dateScope === "upcoming"
-                  ? "bg-navy-900 text-white"
-                  : "text-slate-600 hover:bg-slate-50"
-              }`}
+              variant="outline"
+              size="sm"
+              onClick={() => setSortDir((prev) => (prev === "asc" ? "desc" : "asc"))}
+              className="h-9 gap-1.5 text-xs bg-white"
             >
-              Today & Next Days
-            </button>
-            <button
-              type="button"
-              onClick={() => setDateScope("all")}
-              className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
-                dateScope === "all"
-                  ? "bg-navy-900 text-white"
-                  : "text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              All Dates
-            </button>
+              <ArrowUpDown className="h-3.5 w-3.5" />
+              {sortDir === "asc" ? "Asc" : "Desc"}
+            </Button>
           </div>
-
-          <Select value={sortBy} onValueChange={(v: "date" | "number" | "status") => setSortBy(v)}>
-            <SelectTrigger className="w-36 bg-white h-9 text-xs font-semibold">
-              <SelectValue placeholder="Sort by" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="date">Sort: Date</SelectItem>
-              <SelectItem value="number">Sort: Trip #</SelectItem>
-              <SelectItem value="status">Sort: Status</SelectItem>
-            </SelectContent>
-          </Select>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setSortDir((prev) => (prev === "asc" ? "desc" : "asc"))}
-            className="h-9 gap-1.5 text-xs bg-white"
-          >
-            <ArrowUpDown className="h-3.5 w-3.5" />
-            {sortDir === "asc" ? "Asc" : "Desc"}
-          </Button>
-        </div>
-      </div>
+        }
+        hasActiveFilters={hasActiveFilters}
+        onReset={() => {
+          setSearchTerm("");
+          setStatusFilter("All");
+          setDateScope("upcoming");
+          setDateFrom("");
+          setDateTo("");
+        }}
+      />
 
       {loading ? (
         <SkeletonTable rows={5} columns={6} />
-      ) : filteredManifests.length === 0 ? (
+      ) : pagination.pageItems.length === 0 ? (
         <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-slate-400 text-sm">
           No excursion trips found.
         </div>
       ) : (
         <div className="space-y-6">
-          {filteredManifests.map((trip) => {
-            const normalizedTripStatus =
-              trip.trip_status === "Scheduled"
-                ? "Pending"
-                : trip.trip_status === "Ongoing"
-                ? "In Progress"
-                : trip.trip_status;
+          {pagination.pageItems.map((trip) => {
+            const normalizedTripStatus = normalizeTripStatus(trip.trip_status);
+            const cap = Number(trip.capacity) || 20;
+            const pct = Math.min(100, Math.round(((trip.totalPassengers || 0) / cap) * 100));
 
             return (
               <div
@@ -247,11 +285,12 @@ export default function TripBookingsManifestPage() {
                 {/* Trip Manifest Header */}
                 <div className="p-4 sm:p-5 bg-slate-50 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div className="space-y-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <Compass className="h-5 w-5 text-gold-500" />
                       <h2 className="text-lg font-bold text-navy-900">
                         Trip #{trip.trip_id}: {trip.tour?.tour_name || "Island Excursion"}
                       </h2>
+                      <StatusBadge status={normalizedTripStatus} />
                     </div>
                     <div className="text-xs text-slate-600">
                       Date: <strong>{formatDate(trip.trip_date)}</strong> | Departure:{" "}
@@ -261,12 +300,25 @@ export default function TripBookingsManifestPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3">
-                    <Badge variant="outline" className="gap-1.5 py-1 px-3 bg-white">
-                      <Users className="h-3.5 w-3.5 text-gold-600" />
-                      <span>
-                        {trip.totalAdults} Adults, {trip.totalChildren} Children ({trip.totalPassengers} / {trip.capacity || 20} seats)
-                      </span>
-                    </Badge>
+                    <div className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 space-y-1 min-w-[200px]">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="inline-flex items-center gap-1 font-semibold text-navy-900">
+                          <Users className="h-3.5 w-3.5 text-gold-600" />
+                          {trip.totalPassengers} / {cap} seats
+                        </span>
+                        <span className="text-[11px] text-slate-500">
+                          {trip.totalAdults}A, {trip.totalChildren}C
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${
+                            pct >= 90 ? "bg-red-500" : pct >= 70 ? "bg-amber-500" : "bg-emerald-500"
+                          }`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
 
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-semibold text-slate-500">Trip Status:</span>
@@ -321,20 +373,23 @@ export default function TripBookingsManifestPage() {
                             <td className="px-4 py-3 font-bold">{tb.num_adult}</td>
                             <td className="px-4 py-3 font-bold">{tb.num_child}</td>
                             <td className="px-4 py-3">
-                              <Select
-                                value={tb.tb_status || "Pending"}
-                                onValueChange={(val) => handleUpdateBookingStatus(tb, val)}
-                              >
-                                <SelectTrigger className="h-8 w-36 text-xs">
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="Pending">Pending</SelectItem>
-                                  <SelectItem value="In Progress">In Progress</SelectItem>
-                                  <SelectItem value="Completed">Completed</SelectItem>
-                                  <SelectItem value="Cancelled">Cancelled</SelectItem>
-                                </SelectContent>
-                              </Select>
+                              <div className="flex items-center gap-2">
+                                <StatusBadge status={tb.tb_status || "Pending"} />
+                                <Select
+                                  value={tb.tb_status || "Pending"}
+                                  onValueChange={(val) => handleUpdateBookingStatus(tb, val)}
+                                >
+                                  <SelectTrigger className="h-8 w-32 text-xs">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="Pending">Pending</SelectItem>
+                                    <SelectItem value="In Progress">In Progress</SelectItem>
+                                    <SelectItem value="Completed">Completed</SelectItem>
+                                    <SelectItem value="Cancelled">Cancelled</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -345,6 +400,18 @@ export default function TripBookingsManifestPage() {
               </div>
             );
           })}
+
+          <Pagination
+            page={pagination.page}
+            pageSize={pagination.pageSize}
+            pageCount={pagination.pageCount}
+            totalItems={pagination.totalItems}
+            startIndex={pagination.startIndex}
+            endIndex={pagination.endIndex}
+            onPageChange={pagination.setPage}
+            onPageSizeChange={pagination.setPageSize}
+            itemLabel="trips"
+          />
         </div>
       )}
     </div>

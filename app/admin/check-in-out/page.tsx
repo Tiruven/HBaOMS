@@ -13,8 +13,17 @@ import {
   mauritiusToday,
   addDaysToMauritiusDate,
   mauritiusToInstant,
+  instantToMauritiusParts,
   DEFAULT_CHECKOUT_CUTOFF,
 } from "@/lib/time";
+import { validateDateRange } from "@/lib/staffValidation";
+import {
+  FilterBar,
+  Pagination,
+  StatusBadge,
+  usePagination,
+  useToast,
+} from "@/components/staff";
 import { SkeletonTable } from "@/components/shared/SkeletonTable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,11 +43,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Search, Trash2, CalendarCheck, AlertTriangle, RefreshCw, Bot, CheckCircle } from "lucide-react";
+import { Plus, Trash2, AlertTriangle, RefreshCw, Bot } from "lucide-react";
+
+const STAY_STATUS_FILTERS = ["All", "Scheduled", "Checked In", "Checked Out", "Auto Checked Out"];
 
 export default function CheckInOutPage() {
   const { user } = useUser();
   const { role } = useStaffRole();
+  const { toast } = useToast();
   const isAdmin = role === "Admin";
 
   const [stays, setStays] = useState<CheckInOut[]>([]);
@@ -47,8 +59,10 @@ export default function CheckInOutPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [isSyncingAutoCheckout, setIsSyncingAutoCheckout] = useState<boolean>(false);
   const [autoCheckoutNotice, setAutoCheckoutNotice] = useState<string | null>(null);
-  const [actionNotice, setActionNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [searchTerm, setSearchTerm] = useState<string>("");
+  const [statusFilter, setStatusFilter] = useState<string>("All");
+  const [dateFrom, setDateFrom] = useState<string>("");
+  const [dateTo, setDateTo] = useState<string>("");
 
   // Check-in readiness warning modal
   const [pendingCheckInStay, setPendingCheckInStay] = useState<CheckInOut | null>(null);
@@ -267,7 +281,6 @@ export default function CheckInOutPage() {
 
   const handleCheckIn = async (stay: CheckInOut, confirmNotReady = false) => {
     setIsActionBusy(true);
-    setActionNotice(null);
     try {
       const res = await fetch("/api/operations/reception", {
         method: "POST",
@@ -297,14 +310,14 @@ export default function CheckInOutPage() {
 
       setPendingCheckInStay(null);
       setCheckInWarning(null);
-      setActionNotice({
-        type: "success",
-        text: json.message || `Room #${stay.room_room_id} checked in.`,
+      toast({
+        variant: "success",
+        description: json.message || `Room #${stay.room_room_id} checked in.`,
       });
       await fetchData();
     } catch (err: any) {
       console.error("Check in error:", err);
-      setActionNotice({ type: "error", text: err.message || "Failed to check in." });
+      toast({ variant: "error", description: err.message || "Failed to check in." });
     } finally {
       setIsActionBusy(false);
     }
@@ -312,7 +325,6 @@ export default function CheckInOutPage() {
 
   const handleCheckOut = async (stay: CheckInOut) => {
     setIsActionBusy(true);
-    setActionNotice(null);
     try {
       const res = await fetch("/api/operations/reception", {
         method: "POST",
@@ -326,14 +338,14 @@ export default function CheckInOutPage() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to check out.");
 
-      setActionNotice({
-        type: "success",
-        text: json.message || `Room #${stay.room_room_id} checked out.`,
+      toast({
+        variant: "success",
+        description: json.message || `Room #${stay.room_room_id} checked out.`,
       });
       await fetchData();
     } catch (err: any) {
       console.error("Check out error:", err);
-      setActionNotice({ type: "error", text: err.message || "Failed to check out." });
+      toast({ variant: "error", description: err.message || "Failed to check out." });
     } finally {
       setIsActionBusy(false);
     }
@@ -341,7 +353,6 @@ export default function CheckInOutPage() {
 
   const handleMarkNoShow = async (stay: CheckInOut) => {
     setIsActionBusy(true);
-    setActionNotice(null);
     try {
       const res = await fetch("/api/operations/reception", {
         method: "POST",
@@ -355,52 +366,32 @@ export default function CheckInOutPage() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to mark no show.");
 
-      setActionNotice({
-        type: "success",
-        text: json.message || `Booking #${stay.booking_booking_id} marked No Show.`,
+      toast({
+        variant: "success",
+        description: json.message || `Booking #${stay.booking_booking_id} marked No Show.`,
       });
       await fetchData();
     } catch (err: any) {
       console.error("No show error:", err);
-      setActionNotice({ type: "error", text: err.message || "Failed to mark no show." });
+      toast({ variant: "error", description: err.message || "Failed to mark no show." });
     } finally {
       setIsActionBusy(false);
     }
   };
 
-  const getStatusBadge = (status?: string | null) => {
-    if (status === "Auto Checked Out") {
-      return (
-        <Badge className="bg-purple-100 text-purple-800 border-purple-300 font-semibold gap-1 text-xs" variant="outline">
-          <Bot className="h-3 w-3 text-purple-600" /> Auto Checked Out
-        </Badge>
-      );
-    }
-    if (status === "Checked Out") {
-      return (
-        <Badge className="bg-slate-100 text-slate-700 border-slate-300 font-semibold gap-1 text-xs" variant="outline">
-          <CheckCircle className="h-3 w-3 text-slate-500" /> Checked Out
-        </Badge>
-      );
-    }
-    if (status === "Checked In") {
-      return (
-        <Badge className="bg-emerald-50 text-emerald-700 border-emerald-300 font-semibold gap-1 text-xs" variant="outline">
-          <CheckCircle className="h-3 w-3 text-emerald-600" /> Checked In
-        </Badge>
-      );
-    }
-    return (
-      <Badge className="bg-blue-50 text-blue-700 border-blue-200 font-semibold text-xs" variant="outline">
-        Scheduled
-      </Badge>
-    );
-  };
+  const dateValidation = validateDateRange(dateFrom, dateTo);
 
   const filteredStays = stays.filter((s) => {
+    const stayStatus = s.status || "Scheduled";
+    if (statusFilter !== "All" && stayStatus !== statusFilter) return false;
+    if (dateValidation.valid && (dateFrom || dateTo)) {
+      const inDateStr = s.check_in_date ? instantToMauritiusParts(s.check_in_date).dateStr : "";
+      if (dateFrom && inDateStr < dateFrom) return false;
+      if (dateTo && inDateStr > dateTo) return false;
+    }
     const search = searchTerm.toLowerCase();
     const custName = `${s.booking?.customer?.cust_fname || ""} ${s.booking?.customer?.cust_lname || ""}`.toLowerCase();
-    const statusText = (s.status || "scheduled").toLowerCase();
+    const statusText = stayStatus.toLowerCase();
     return (
       String(s.room_room_id).includes(search) ||
       String(s.booking_booking_id).includes(search) ||
@@ -408,6 +399,13 @@ export default function CheckInOutPage() {
       statusText.includes(search)
     );
   });
+
+  const pagination = usePagination(filteredStays, {
+    defaultPageSize: 10,
+    resetKey: `${searchTerm}|${statusFilter}|${dateFrom}|${dateTo}`,
+  });
+
+  const hasActiveFilters = Boolean(searchTerm || statusFilter !== "All" || dateFrom || dateTo);
 
   return (
     <div className="space-y-6">
@@ -436,22 +434,6 @@ export default function CheckInOutPage() {
         </div>
       </div>
 
-      {/* Action Feedback Banner */}
-      {actionNotice && (
-        <div
-          className={`p-4 rounded-xl flex items-center justify-between gap-3 text-xs font-semibold border ${
-            actionNotice.type === "success"
-              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-              : "bg-red-50 border-red-200 text-red-700"
-          }`}
-        >
-          <span>{actionNotice.text}</span>
-          <Button variant="ghost" size="sm" onClick={() => setActionNotice(null)} className="text-xs h-7">
-            Dismiss
-          </Button>
-        </div>
-      )}
-
       {/* Auto Checkout System Notification Banner */}
       {autoCheckoutNotice && (
         <div className="bg-purple-50 border border-purple-200 text-purple-800 p-4 rounded-xl flex items-center justify-between gap-3 text-xs font-semibold">
@@ -466,15 +448,32 @@ export default function CheckInOutPage() {
       )}
 
       {/* Filter */}
-      <div className="relative max-w-md">
-        <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-        <Input
-          placeholder="Search by Room ID, Booking ID, Guest name, or Status..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="pl-9 bg-white"
-        />
-      </div>
+      <FilterBar
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder="Search by Room #, Booking #, Guest name, or Status..."
+        statusOptions={STAY_STATUS_FILTERS.map((st) => ({
+          value: st,
+          label: st,
+          count: st === "All" ? stays.length : stays.filter((s) => (s.status || "Scheduled") === st).length,
+        }))}
+        statusValue={statusFilter}
+        onStatusChange={setStatusFilter}
+        dateRange={{
+          from: dateFrom,
+          to: dateTo,
+          onFromChange: setDateFrom,
+          onToChange: setDateTo,
+          label: "Check-In",
+        }}
+        hasActiveFilters={hasActiveFilters}
+        onReset={() => {
+          setSearchTerm("");
+          setStatusFilter("All");
+          setDateFrom("");
+          setDateTo("");
+        }}
+      />
 
       {/* Content */}
       {loading ? (
@@ -494,14 +493,14 @@ export default function CheckInOutPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {filteredStays.length === 0 ? (
+                {pagination.pageItems.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
-                      No room stay allocations recorded.
+                      No room stay allocations match the selected filters.
                     </td>
                   </tr>
                 ) : (
-                  filteredStays.map((s) => (
+                  pagination.pageItems.map((s) => (
                     <tr key={`${s.room_room_id}-${s.booking_booking_id}`} className="hover:bg-slate-50/50">
                       <td className="px-4 py-3">
                         <Badge variant="outline" className="font-mono text-navy-900 border-navy-300 font-bold">
@@ -536,7 +535,7 @@ export default function CheckInOutPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        {getStatusBadge(s.status)}
+                        <StatusBadge status={s.status || "Scheduled"} />
                       </td>
                       <td className="px-4 py-3 text-right space-x-2">
                         {(!s.status || s.status === "Scheduled") && (
@@ -582,11 +581,11 @@ export default function CheckInOutPage() {
 
           {/* Mobile View */}
           <div className="md:hidden space-y-4">
-            {filteredStays.map((s) => (
+            {pagination.pageItems.map((s) => (
               <div key={`${s.room_room_id}-${s.booking_booking_id}`} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
                 <div className="flex justify-between items-center">
                   <Badge variant="outline" className="font-mono font-bold">Room #{s.room_room_id}</Badge>
-                  {getStatusBadge(s.status)}
+                  <StatusBadge status={s.status || "Scheduled"} />
                 </div>
                 <div className="font-bold text-navy-900">
                   {s.booking?.customer ? `${s.booking.customer.cust_fname} ${s.booking.customer.cust_lname}` : "Guest"}
@@ -636,6 +635,18 @@ export default function CheckInOutPage() {
               </div>
             ))}
           </div>
+
+          <Pagination
+            page={pagination.page}
+            pageSize={pagination.pageSize}
+            pageCount={pagination.pageCount}
+            totalItems={pagination.totalItems}
+            startIndex={pagination.startIndex}
+            endIndex={pagination.endIndex}
+            onPageChange={pagination.setPage}
+            onPageSizeChange={pagination.setPageSize}
+            itemLabel="stays"
+          />
         </>
       )}
 

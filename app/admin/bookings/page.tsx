@@ -7,7 +7,16 @@ import { useStaffRole } from "@/lib/roleContext";
 import { supabase } from "@/lib/supabaseClient";
 import { Booking, Customer } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
-import { nowInstant, mauritiusToday, startOfMauritiusDay } from "@/lib/time";
+import { nowInstant, mauritiusToday, startOfMauritiusDay, instantToMauritiusParts } from "@/lib/time";
+import { validateDateRange } from "@/lib/staffValidation";
+import {
+  FilterBar,
+  Pagination,
+  StatusBadge,
+  ErrorBanner,
+  usePagination,
+  useToast,
+} from "@/components/staff";
 import { SkeletonTable } from "@/components/shared/SkeletonTable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,18 +37,32 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import Link from "next/link";
-import { Plus, Search, Calendar, User, Trash2, Edit, CheckCircle, Clock, XCircle, Eye } from "lucide-react";
+import { Plus, Trash2, Edit, Eye } from "lucide-react";
+
+const BOOKING_STATUS_FILTERS = [
+  "All",
+  "Pending",
+  "Confirmed",
+  "Checked In",
+  "Checked Out",
+  "No Show",
+  "Cancelled",
+];
 
 export default function BookingsPage() {
   const { user } = useUser();
   const { role } = useStaffRole();
+  const { toast } = useToast();
   const isAdmin = role === "Admin";
 
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string>("");
   const [searchTerm, setSearchTerm] = useState<string>("");
-  const [actionNotice, setActionNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [statusFilter, setStatusFilter] = useState<string>("All");
+  const [dateFrom, setDateFrom] = useState<string>("");
+  const [dateTo, setDateTo] = useState<string>("");
   const [busyBookingId, setBusyBookingId] = useState<number | null>(null);
 
   // Modal State
@@ -84,7 +107,6 @@ export default function BookingsPage() {
 
   const handleMarkNoShow = async (b: Booking) => {
     setBusyBookingId(b.booking_id);
-    setActionNotice(null);
     try {
       const res = await fetch("/api/operations/reception", {
         method: "POST",
@@ -96,10 +118,16 @@ export default function BookingsPage() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to mark No Show.");
-      setActionNotice({ type: "success", text: json.message || `Booking #${b.booking_id} marked No Show.` });
+      toast({
+        variant: "success",
+        description: json.message || `Booking #${b.booking_id} marked No Show.`,
+      });
       await fetchData();
     } catch (err: any) {
-      setActionNotice({ type: "error", text: err.message || "Failed to mark No Show." });
+      toast({
+        variant: "error",
+        description: err.message || "Failed to mark No Show.",
+      });
     } finally {
       setBusyBookingId(null);
     }
@@ -241,30 +269,26 @@ export default function BookingsPage() {
     }
   };
 
+  const dateValidation = validateDateRange(dateFrom, dateTo);
+
   const filteredBookings = bookings.filter((b) => {
+    if (statusFilter !== "All" && b.booking_status !== statusFilter) return false;
+    if (dateValidation.valid && (dateFrom || dateTo)) {
+      const bDateStr = b.booking_date ? instantToMauritiusParts(b.booking_date).dateStr : "";
+      if (dateFrom && bDateStr < dateFrom) return false;
+      if (dateTo && bDateStr > dateTo) return false;
+    }
     const custName = `${b.customer?.cust_fname || ""} ${b.customer?.cust_lname || ""}`.toLowerCase();
     const search = searchTerm.toLowerCase();
     return custName.includes(search) || String(b.booking_id).includes(search) || b.booking_type.toLowerCase().includes(search);
   });
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case "Confirmed":
-        return <Badge className="bg-emerald-500 hover:bg-emerald-600 text-white gap-1"><CheckCircle className="h-3 w-3" /> Confirmed</Badge>;
-      case "Pending":
-        return <Badge className="bg-amber-500 hover:bg-amber-600 text-white gap-1"><Clock className="h-3 w-3" /> Pending</Badge>;
-      case "Checked In":
-        return <Badge className="bg-blue-600 hover:bg-blue-700 text-white gap-1"><CheckCircle className="h-3 w-3" /> Checked In</Badge>;
-      case "Checked Out":
-        return <Badge className="bg-slate-500 hover:bg-slate-600 text-white gap-1"><CheckCircle className="h-3 w-3" /> Checked Out</Badge>;
-      case "No Show":
-        return <Badge className="bg-purple-600 hover:bg-purple-700 text-white gap-1"><XCircle className="h-3 w-3" /> No Show</Badge>;
-      case "Cancelled":
-        return <Badge className="bg-red-500 hover:bg-red-600 text-white gap-1"><XCircle className="h-3 w-3" /> Cancelled</Badge>;
-      default:
-        return <Badge variant="outline">{status}</Badge>;
-    }
-  };
+  const pagination = usePagination(filteredBookings, {
+    defaultPageSize: 10,
+    resetKey: `${searchTerm}|${statusFilter}|${dateFrom}|${dateTo}`,
+  });
+
+  const hasActiveFilters = Boolean(searchTerm || statusFilter !== "All" || dateFrom || dateTo);
 
   return (
     <div className="space-y-6">
@@ -285,31 +309,35 @@ export default function BookingsPage() {
         )}
       </div>
 
-      {actionNotice && (
-        <div
-          className={`p-3 rounded-xl text-xs font-semibold flex items-center justify-between border ${
-            actionNotice.type === "success"
-              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-              : "bg-red-50 border-red-200 text-red-700"
-          }`}
-        >
-          <span>{actionNotice.text}</span>
-          <button onClick={() => setActionNotice(null)} className="ml-2 font-bold">
-            ×
-          </button>
-        </div>
-      )}
+      <ErrorBanner message={loadError} onRetry={fetchData} onDismiss={() => setLoadError("")} />
 
       {/* Filter Bar */}
-      <div className="relative max-w-md">
-        <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-        <Input
-          placeholder="Search by customer name, ID or type..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="pl-9 bg-white"
-        />
-      </div>
+      <FilterBar
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder="Search by customer name, ID or board type..."
+        statusOptions={BOOKING_STATUS_FILTERS.map((s) => ({
+          value: s,
+          label: s,
+          count: s === "All" ? bookings.length : bookings.filter((b) => b.booking_status === s).length,
+        }))}
+        statusValue={statusFilter}
+        onStatusChange={setStatusFilter}
+        dateRange={{
+          from: dateFrom,
+          to: dateTo,
+          onFromChange: setDateFrom,
+          onToChange: setDateTo,
+          label: "Booking Date",
+        }}
+        hasActiveFilters={hasActiveFilters}
+        onReset={() => {
+          setSearchTerm("");
+          setStatusFilter("All");
+          setDateFrom("");
+          setDateTo("");
+        }}
+      />
 
       {/* Loading Skeleton */}
       {loading ? (
@@ -331,14 +359,14 @@ export default function BookingsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {filteredBookings.length === 0 ? (
+                {pagination.pageItems.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
                       No bookings found.
                     </td>
                   </tr>
                 ) : (
-                  filteredBookings.map((b) => (
+                  pagination.pageItems.map((b) => (
                     <tr key={b.booking_id} className="hover:bg-slate-50/50 transition-colors">
                       <td className="px-4 py-3 font-mono font-bold text-navy-900">#{b.booking_id}</td>
                       <td className="px-4 py-3 font-medium text-slate-800">
@@ -346,7 +374,7 @@ export default function BookingsPage() {
                       </td>
                       <td className="px-4 py-3 text-slate-600">{formatDate(b.booking_date)}</td>
                       <td className="px-4 py-3 font-semibold text-gold-600">{b.booking_type}</td>
-                      <td className="px-4 py-3">{getStatusBadge(b.booking_status)}</td>
+                      <td className="px-4 py-3"><StatusBadge status={b.booking_status} /></td>
                       <td className="px-4 py-3 text-xs text-slate-500">{b.created_by || "System"}</td>
                       <td className="px-4 py-3 text-right space-x-2">
                         <Button asChild variant="ghost" size="sm" title="View Full Booking Details">
@@ -386,7 +414,7 @@ export default function BookingsPage() {
 
           {/* Mobile Card fallback */}
           <div className="md:hidden space-y-4">
-            {filteredBookings.map((b) => (
+            {pagination.pageItems.map((b) => (
               <div key={b.booking_id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
                 <div className="flex justify-between items-start">
                   <div>
@@ -395,7 +423,7 @@ export default function BookingsPage() {
                       {b.customer ? `${b.customer.cust_fname} ${b.customer.cust_lname}` : "Unknown Guest"}
                     </h3>
                   </div>
-                  {getStatusBadge(b.booking_status)}
+                  <StatusBadge status={b.booking_status} />
                 </div>
                 <div className="text-xs text-slate-600 space-y-1">
                   <div><strong className="text-slate-700">Date:</strong> {formatDate(b.booking_date)}</div>
@@ -425,6 +453,18 @@ export default function BookingsPage() {
               </div>
             ))}
           </div>
+
+          <Pagination
+            page={pagination.page}
+            pageSize={pagination.pageSize}
+            pageCount={pagination.pageCount}
+            totalItems={pagination.totalItems}
+            startIndex={pagination.startIndex}
+            endIndex={pagination.endIndex}
+            onPageChange={pagination.setPage}
+            onPageSizeChange={pagination.setPageSize}
+            itemLabel="bookings"
+          />
         </>
       )}
 

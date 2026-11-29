@@ -23,21 +23,35 @@ import {
 import { SkeletonTable } from "@/components/shared/SkeletonTable";
 import { formatDate } from "@/lib/utils";
 import { instantToMauritiusParts } from "@/lib/time";
+import { validateMaxLength } from "@/lib/staffValidation";
+import {
+  StaffPageHeader,
+  FilterBar,
+  Pagination,
+  StatusBadge,
+  ErrorBanner,
+  usePagination,
+  useToast,
+} from "@/components/staff";
 import {
   Sparkles,
   Plus,
   Clock,
-  RefreshCw,
   AlertTriangle,
-  CheckCircle,
   ClipboardList,
 } from "lucide-react";
 
+const HK_STATUS_FILTERS = ["All", "Pending", "In Progress", "Completed", "Cancelled"];
+
 export default function HousekeepingPage() {
+  const { toast } = useToast();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [error, setError] = useState("");
-  const [feedback, setFeedback] = useState<string>("");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [typeFilter, setTypeFilter] = useState("All");
 
   // Create Request Modal
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -57,6 +71,7 @@ export default function HousekeepingPage() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to load housekeeping data");
       setData(json);
+      setLastUpdated(new Date());
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -66,8 +81,6 @@ export default function HousekeepingPage() {
 
   useEffect(() => {
     loadData();
-    const interval = setInterval(loadData, 15_000);
-    return () => clearInterval(interval);
   }, [loadData]);
 
   const handleOpenAdd = () => {
@@ -86,6 +99,11 @@ export default function HousekeepingPage() {
       setFormError("Please select a room.");
       return;
     }
+    const lenError = validateMaxLength(description, 500, "Notes");
+    if (lenError) {
+      setFormError(lenError);
+      return;
+    }
 
     setIsSaving(true);
     try {
@@ -101,7 +119,10 @@ export default function HousekeepingPage() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to create request");
       setIsModalOpen(false);
-      setFeedback(`Logged "${requestType}" request for Room #${roomId}. Room will remain in Cleaning until closed.`);
+      toast({
+        variant: "success",
+        description: `Logged "${requestType}" request for Room #${roomId}. Room will remain in Cleaning until closed.`,
+      });
       await loadData();
     } catch (err: any) {
       setFormError(err.message);
@@ -112,7 +133,6 @@ export default function HousekeepingPage() {
 
   const handleStatusChange = async (hkReqId: number, status: string) => {
     setError("");
-    setFeedback("");
     try {
       const res = await fetch("/api/operations/housekeeping", {
         method: "PATCH",
@@ -121,10 +141,13 @@ export default function HousekeepingPage() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to update request status");
-      setFeedback(`Request #${hkReqId} updated to ${status}. Room readiness recalculated automatically.`);
+      toast({
+        variant: "success",
+        description: `Request #${hkReqId} updated to ${status}. Room readiness recalculated automatically.`,
+      });
       await loadData();
     } catch (err: any) {
-      setError(err.message);
+      toast({ variant: "error", description: err.message });
     }
   };
 
@@ -133,24 +156,43 @@ export default function HousekeepingPage() {
   const requests = data?.requests || [];
   const eligibleRooms = data?.eligibleRoomsForRequest || [];
 
+  const filteredRequests = requests.filter((r: any) => {
+    if (statusFilter !== "All" && r.request_status !== statusFilter) return false;
+    if (typeFilter !== "All" && r.request_type !== typeFilter) return false;
+    const q = searchTerm.toLowerCase();
+    if (!q) return true;
+    const roomStr = `room ${r.room_room_id} ${r.room?.room_desc || ""}`.toLowerCase();
+    return (
+      String(r.hk_req_id).includes(q) ||
+      roomStr.includes(q) ||
+      (r.request_type || "").toLowerCase().includes(q) ||
+      (r.description || "").toLowerCase().includes(q)
+    );
+  });
+
+  const reqPagination = usePagination(filteredRequests, {
+    defaultPageSize: 10,
+    resetKey: `${searchTerm}|${statusFilter}|${typeFilter}`,
+  });
+
+  const hasActiveFilters = Boolean(searchTerm || statusFilter !== "All" || typeFilter !== "All");
+
   return (
     <div className="space-y-6 pb-12">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-        <div>
-          <h1 className="text-2xl font-bold text-navy-900">Housekeeping & Room Turnaround</h1>
-          <p className="text-slate-500 text-sm">
-            Derived timer-based cleaning status, today&apos;s check-outs, and non-routine cleaning hold requests.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={loadData} className="gap-2">
-            <RefreshCw className="h-4 w-4" /> Refresh Timers
-          </Button>
-          <Button onClick={handleOpenAdd} variant="gold" className="gap-2">
+      <StaffPageHeader
+        eyebrow="Housekeeping Operations"
+        title="Housekeeping & Room Turnaround"
+        subtitle="Derived timer-based cleaning status, today's check-outs, and non-routine cleaning hold requests."
+        onRefresh={loadData}
+        autoRefreshSeconds={15}
+        isRefreshing={loading}
+        lastUpdated={lastUpdated}
+        actions={
+          <Button onClick={handleOpenAdd} variant="gold" size="sm" className="gap-2 h-9">
             <Plus className="h-4 w-4" /> Log Housekeeping Request
           </Button>
-        </div>
-      </div>
+        }
+      />
 
       {data && !data.housekeepingTableReady && (
         <div className="p-4 bg-amber-50 border border-amber-300 text-amber-800 rounded-xl text-xs font-semibold flex items-center gap-2">
@@ -162,18 +204,7 @@ export default function HousekeepingPage() {
         </div>
       )}
 
-      {feedback && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-semibold flex items-center gap-2">
-          <CheckCircle className="h-4 w-4 text-emerald-600 shrink-0" />
-          <span>{feedback}</span>
-        </div>
-      )}
-
-      {error && (
-        <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-xs font-semibold">
-          {error}
-        </div>
-      )}
+      <ErrorBanner message={error} onRetry={loadData} onDismiss={() => setError("")} />
 
       {/* Rooms currently in Cleaning */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
@@ -268,17 +299,7 @@ export default function HousekeepingPage() {
                     </td>
                     <td className="px-4 py-2.5">{c.checkoutType}</td>
                     <td className="px-4 py-2.5">
-                      <Badge
-                        className={
-                          c.derivedStatus === "Available"
-                            ? "bg-emerald-500 text-white"
-                            : c.derivedStatus === "Cleaning"
-                            ? "bg-amber-500 text-white"
-                            : "bg-red-600 text-white"
-                        }
-                      >
-                        {c.derivedStatus}
-                      </Badge>
+                      <StatusBadge status={c.derivedStatus} />
                     </td>
                   </tr>
                 ))}
@@ -289,76 +310,125 @@ export default function HousekeepingPage() {
       </div>
 
       {/* Housekeeping Requests Table */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="p-6 border-b border-slate-200 flex items-center justify-between">
-          <h2 className="text-lg font-bold text-navy-900 flex items-center gap-2">
-            <ClipboardList className="h-5 w-5 text-gold-500" /> Housekeeping Hold Requests ({requests.length})
-          </h2>
-        </div>
+      <div className="space-y-4">
+        <FilterBar
+          searchValue={searchTerm}
+          onSearchChange={setSearchTerm}
+          searchPlaceholder="Search hold requests by ID, Room, or notes..."
+          statusOptions={HK_STATUS_FILTERS.map((st) => ({
+            value: st,
+            label: st,
+            count: st === "All" ? requests.length : requests.filter((r: any) => r.request_status === st).length,
+          }))}
+          statusValue={statusFilter}
+          onStatusChange={setStatusFilter}
+          extraControls={
+            <Select value={typeFilter} onValueChange={setTypeFilter}>
+              <SelectTrigger className="w-44 bg-white h-9 text-xs font-semibold">
+                <SelectValue placeholder="Request Type" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="All">All Request Types</SelectItem>
+                <SelectItem value="Special cleaning">Special cleaning</SelectItem>
+                <SelectItem value="Excessive mess">Excessive mess</SelectItem>
+                <SelectItem value="Extra cleaning">Extra cleaning</SelectItem>
+              </SelectContent>
+            </Select>
+          }
+          hasActiveFilters={hasActiveFilters}
+          onReset={() => {
+            setSearchTerm("");
+            setStatusFilter("All");
+            setTypeFilter("All");
+          }}
+        />
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold border-b">
-              <tr>
-                <th className="px-4 py-3">ID</th>
-                <th className="px-4 py-3">Room</th>
-                <th className="px-4 py-3">Request Type</th>
-                <th className="px-4 py-3">Description</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Created</th>
-                <th className="px-4 py-3">Completed</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {requests.length === 0 ? (
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="p-6 border-b border-slate-200 flex items-center justify-between">
+            <h2 className="text-lg font-bold text-navy-900 flex items-center gap-2">
+              <ClipboardList className="h-5 w-5 text-gold-500" /> Housekeeping Hold Requests ({filteredRequests.length})
+            </h2>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold border-b">
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
-                    No housekeeping requests recorded.
-                  </td>
+                  <th className="px-4 py-3">ID</th>
+                  <th className="px-4 py-3">Room</th>
+                  <th className="px-4 py-3">Request Type</th>
+                  <th className="px-4 py-3">Description</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Created</th>
+                  <th className="px-4 py-3">Completed</th>
                 </tr>
-              ) : (
-                requests.map((r: any) => (
-                  <tr key={r.hk_req_id} className="hover:bg-slate-50/50">
-                    <td className="px-4 py-3 font-mono font-bold text-navy-900">#{r.hk_req_id}</td>
-                    <td className="px-4 py-3 font-semibold text-navy-900">
-                      Room #{r.room_room_id}
-                      {r.room?.room_desc ? ` (${r.room.room_desc})` : ""}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge variant="outline" className="text-xs font-semibold">
-                        {r.request_type}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-600 max-w-xs">{r.description || "-"}</td>
-                    <td className="px-4 py-3">
-                      <Select
-                        value={r.request_status}
-                        onValueChange={(val) => handleStatusChange(r.hk_req_id, val)}
-                      >
-                        <SelectTrigger className="h-8 w-36 text-xs">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="Pending">Pending</SelectItem>
-                          <SelectItem value="In Progress">In Progress</SelectItem>
-                          <SelectItem value="Completed">Completed</SelectItem>
-                          <SelectItem value="Cancelled">Cancelled</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-500">
-                      <div>{formatDate(r.created_at)}</div>
-                      <div className="text-[10px]">{r.created_by || "Supervisor"}</div>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-500">
-                      {r.completed_at ? formatDate(r.completed_at) : "-"}
+              </thead>
+              <tbody className="divide-y">
+                {reqPagination.pageItems.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
+                      No housekeeping requests match the selected filters.
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : (
+                  reqPagination.pageItems.map((r: any) => (
+                    <tr key={r.hk_req_id} className="hover:bg-slate-50/50">
+                      <td className="px-4 py-3 font-mono font-bold text-navy-900">#{r.hk_req_id}</td>
+                      <td className="px-4 py-3 font-semibold text-navy-900">
+                        Room #{r.room_room_id}
+                        {r.room?.room_desc ? ` (${r.room.room_desc})` : ""}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge variant="outline" className="text-xs font-semibold">
+                          {r.request_type}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-600 max-w-xs">{r.description || "-"}</td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <StatusBadge status={r.request_status} />
+                          <Select
+                            value={r.request_status}
+                            onValueChange={(val) => handleStatusChange(r.hk_req_id, val)}
+                          >
+                            <SelectTrigger className="h-8 w-32 text-xs">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="Pending">Pending</SelectItem>
+                              <SelectItem value="In Progress">In Progress</SelectItem>
+                              <SelectItem value="Completed">Completed</SelectItem>
+                              <SelectItem value="Cancelled">Cancelled</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-500">
+                        <div>{formatDate(r.created_at)}</div>
+                        <div className="text-[10px]">{r.created_by || "Supervisor"}</div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-500">
+                        {r.completed_at ? formatDate(r.completed_at) : "-"}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
+
+        <Pagination
+          page={reqPagination.page}
+          pageSize={reqPagination.pageSize}
+          pageCount={reqPagination.pageCount}
+          totalItems={reqPagination.totalItems}
+          startIndex={reqPagination.startIndex}
+          endIndex={reqPagination.endIndex}
+          onPageChange={reqPagination.setPage}
+          onPageSizeChange={reqPagination.setPageSize}
+          itemLabel="requests"
+        />
       </div>
 
       {/* Create Housekeeping Request Modal */}
