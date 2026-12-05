@@ -4,6 +4,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useUser } from "@clerk/nextjs";
 import { cn } from "@/lib/utils";
 import { useStaffRole } from "@/lib/roleContext";
 import {
@@ -94,11 +95,18 @@ export const Sidebar: React.FC = () => {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const { role, canAccess, isLoadingRole } = useStaffRole();
+  const { user } = useUser();
+
+  const initials =
+    `${user?.firstName?.[0] || ""}${user?.lastName?.[0] || ""}`.trim().toUpperCase() ||
+    (user?.primaryEmailAddress?.emailAddress?.[0] || "S").toUpperCase();
+  const displayName =
+    user?.fullName || user?.primaryEmailAddress?.emailAddress || "Staff Member";
 
   return (
     <aside
       className={cn(
-        "relative flex flex-col bg-navy-900 text-white transition-all duration-300 min-h-screen border-r border-navy-800 shadow-xl",
+        "relative flex flex-col bg-navy-900 text-white transition-all duration-300 min-h-screen border-r border-navy-800 shadow-xl print:hidden",
         collapsed ? "w-20" : "w-64"
       )}
     >
@@ -155,7 +163,9 @@ export const Sidebar: React.FC = () => {
               )}
 
               {allowedItems.map((item, itemIdx) => {
-                const isActive = pathname === item.href;
+                const isActive =
+                  pathname === item.href ||
+                  (item.href !== "/admin/dashboard" && pathname.startsWith(`${item.href}/`));
                 const Icon = item.icon;
 
                 return (
@@ -187,18 +197,29 @@ export const Sidebar: React.FC = () => {
         })}
       </div>
 
-      {/* Footer Role Badge */}
+      {/* Footer User & Role Badge */}
       <div className="p-3 border-t border-navy-800 bg-navy-800/40">
         {!collapsed ? (
-          <div className="flex items-center space-x-2 text-xs text-slate-300 px-2 py-1 bg-navy-900/80 rounded border border-navy-700">
-            <ShieldCheck className="h-4 w-4 text-gold-500" />
-            <span className="truncate">
-              Role: <strong className="text-gold-300 font-medium">{role || (isLoadingRole ? "Loading..." : "Guest")}</strong>
-            </span>
+          <div className="flex items-center gap-2.5 px-2.5 py-2 bg-navy-900/80 rounded-lg border border-navy-700">
+            <div className="h-8 w-8 rounded-full bg-gold-500 text-navy-900 font-extrabold text-xs flex items-center justify-center shrink-0">
+              {initials}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-bold text-white truncate">{displayName}</div>
+              <div className="flex items-center gap-1 text-[11px] text-gold-300 truncate">
+                <ShieldCheck className="h-3 w-3 shrink-0" />
+                <span className="truncate">{role || (isLoadingRole ? "Loading..." : "Guest")}</span>
+              </div>
+            </div>
           </div>
         ) : (
-          <div className="flex justify-center" title={`Role: ${role || "Staff"}`}>
-            <ShieldCheck className="h-5 w-5 text-gold-500" />
+          <div
+            className="flex justify-center"
+            title={`${displayName} (${role || "Staff"})`}
+          >
+            <div className="h-8 w-8 rounded-full bg-gold-500 text-navy-900 font-extrabold text-xs flex items-center justify-center">
+              {initials}
+            </div>
           </div>
         )}
       </div>

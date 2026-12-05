@@ -12,6 +12,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Plus, Search, FolderOpen, Loader2 } from "lucide-react";
+import { Pagination, usePagination } from "@/components/staff";
+import { AllowedPageSize, DEFAULT_PAGE_SIZE, sanitizeSearchInput } from "@/lib/staffValidation";
 
 export interface Column<T> {
   header: string;
@@ -31,6 +33,12 @@ interface DataTableProps<T> {
   title: string;
   description?: string;
   isLoading?: boolean;
+  pagination?:
+    | boolean
+    | {
+        defaultPageSize?: AllowedPageSize;
+        itemLabel?: string;
+      };
 }
 
 export function DataTable<T extends Record<string, any>>({
@@ -44,6 +52,7 @@ export function DataTable<T extends Record<string, any>>({
   title,
   description,
   isLoading = false,
+  pagination = false,
 }: DataTableProps<T>) {
   const [searchTerm, setSearchTerm] = useState("");
 
@@ -52,6 +61,16 @@ export function DataTable<T extends Record<string, any>>({
     if (value === undefined || value === null) return false;
     return String(value).toLowerCase().includes(searchTerm.toLowerCase());
   });
+
+  const paginationConfig =
+    typeof pagination === "object" && pagination !== null ? pagination : {};
+  const paginationState = usePagination(filteredData, {
+    defaultPageSize: paginationConfig.defaultPageSize ?? DEFAULT_PAGE_SIZE,
+    syncToUrl: Boolean(pagination),
+    resetKey: searchTerm,
+  });
+
+  const rowsToRender = pagination ? paginationState.pageItems : filteredData;
 
   return (
     <div className="space-y-4">
@@ -82,7 +101,7 @@ export function DataTable<T extends Record<string, any>>({
         <Input
           placeholder={searchPlaceholder}
           value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
+          onChange={(e) => setSearchTerm(sanitizeSearchInput(e.target.value))}
           className="border-none shadow-none focus-visible:ring-0 text-sm"
         />
         {searchTerm && (
@@ -116,38 +135,56 @@ export function DataTable<T extends Record<string, any>>({
               ? `No results match your search "${searchTerm}". Try a different keyword.`
               : `Get started by creating your first entry in ${title.toLowerCase()}.`}
           </p>
-          <Button onClick={onAddNew} variant="gold" className="gap-2">
-            <Plus className="h-4 w-4" />
-            {addNewLabel}
-          </Button>
+          {onAddNew && (
+            <Button onClick={onAddNew} variant="gold" className="gap-2">
+              <Plus className="h-4 w-4" />
+              {addNewLabel}
+            </Button>
+          )}
         </div>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow className="bg-navy-900 border-none hover:bg-navy-900">
-              {columns.map((col, idx) => (
-                <TableHead key={idx} className={col.className}>
-                  {col.header}
-                </TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filteredData.map((row, rowIdx) => (
-              <TableRow key={rowIdx}>
-                {columns.map((col, colIdx) => (
-                  <TableCell key={colIdx} className={col.className}>
-                    {col.cell
-                      ? col.cell(row)
-                      : col.accessorKey
-                      ? String(row[col.accessorKey] ?? "")
-                      : null}
-                  </TableCell>
+        <div className="space-y-4">
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-navy-900 border-none hover:bg-navy-900">
+                {columns.map((col, idx) => (
+                  <TableHead key={idx} className={col.className}>
+                    {col.header}
+                  </TableHead>
                 ))}
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {rowsToRender.map((row, rowIdx) => (
+                <TableRow key={rowIdx}>
+                  {columns.map((col, colIdx) => (
+                    <TableCell key={colIdx} className={col.className}>
+                      {col.cell
+                        ? col.cell(row)
+                        : col.accessorKey
+                        ? String(row[col.accessorKey] ?? "")
+                        : null}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+
+          {pagination && (
+            <Pagination
+              page={paginationState.page}
+              pageSize={paginationState.pageSize}
+              pageCount={paginationState.pageCount}
+              totalItems={paginationState.totalItems}
+              startIndex={paginationState.startIndex}
+              endIndex={paginationState.endIndex}
+              onPageChange={paginationState.setPage}
+              onPageSizeChange={paginationState.setPageSize}
+              itemLabel={paginationConfig.itemLabel || "records"}
+            />
+          )}
+        </div>
       )}
     </div>
   );

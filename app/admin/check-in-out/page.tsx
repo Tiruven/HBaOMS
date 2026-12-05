@@ -21,8 +21,10 @@ import {
   FilterBar,
   Pagination,
   StatusBadge,
+  CalendarStrip,
   usePagination,
   useToast,
+  type CalendarStripDayMetric,
 } from "@/components/staff";
 import { SkeletonTable } from "@/components/shared/SkeletonTable";
 import { Button } from "@/components/ui/button";
@@ -63,6 +65,7 @@ export default function CheckInOutPage() {
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [dateFrom, setDateFrom] = useState<string>("");
   const [dateTo, setDateTo] = useState<string>("");
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState<string | null>(null);
 
   // Check-in readiness warning modal
   const [pendingCheckInStay, setPendingCheckInStay] = useState<CheckInOut | null>(null);
@@ -379,13 +382,34 @@ export default function CheckInOutPage() {
     }
   };
 
+  const todayStr = mauritiusToday();
   const dateValidation = validateDateRange(dateFrom, dateTo);
+
+  const stayDayMetrics: Record<string, CalendarStripDayMetric> = {};
+  for (let i = 0; i < 7; i++) {
+    const d = addDaysToMauritiusDate(todayStr, i);
+    let arr = 0;
+    let dep = 0;
+    for (const s of stays) {
+      const bStatus = s.booking?.booking_status;
+      if (bStatus === "Cancelled" || bStatus === "No Show") continue;
+      const inD = s.check_in_date ? instantToMauritiusParts(s.check_in_date).dateStr : "";
+      const outD = s.check_out_date ? instantToMauritiusParts(s.check_out_date).dateStr : "";
+      if (inD === d) arr++;
+      if (outD === d) dep++;
+    }
+    stayDayMetrics[d] = { primary: arr, secondary: dep, primaryLabel: "in", secondaryLabel: "out" };
+  }
 
   const filteredStays = stays.filter((s) => {
     const stayStatus = s.status || "Scheduled";
+    const inDateStr = s.check_in_date ? instantToMauritiusParts(s.check_in_date).dateStr : "";
+    const outDateStr = s.check_out_date ? instantToMauritiusParts(s.check_out_date).dateStr : "";
+    if (selectedCalendarDate && inDateStr !== selectedCalendarDate && outDateStr !== selectedCalendarDate) {
+      return false;
+    }
     if (statusFilter !== "All" && stayStatus !== statusFilter) return false;
     if (dateValidation.valid && (dateFrom || dateTo)) {
-      const inDateStr = s.check_in_date ? instantToMauritiusParts(s.check_in_date).dateStr : "";
       if (dateFrom && inDateStr < dateFrom) return false;
       if (dateTo && inDateStr > dateTo) return false;
     }
@@ -402,10 +426,12 @@ export default function CheckInOutPage() {
 
   const pagination = usePagination(filteredStays, {
     defaultPageSize: 10,
-    resetKey: `${searchTerm}|${statusFilter}|${dateFrom}|${dateTo}`,
+    resetKey: `${searchTerm}|${statusFilter}|${dateFrom}|${dateTo}|${selectedCalendarDate || ""}`,
   });
 
-  const hasActiveFilters = Boolean(searchTerm || statusFilter !== "All" || dateFrom || dateTo);
+  const hasActiveFilters = Boolean(
+    searchTerm || statusFilter !== "All" || dateFrom || dateTo || selectedCalendarDate
+  );
 
   return (
     <div className="space-y-6">
@@ -447,6 +473,15 @@ export default function CheckInOutPage() {
         </div>
       )}
 
+      {/* 7-Day Arrivals / Departures Calendar Strip */}
+      <CalendarStrip
+        days={7}
+        selectedDate={selectedCalendarDate}
+        onSelectDate={setSelectedCalendarDate}
+        dayMetrics={stayDayMetrics}
+        legend={{ primaryLabel: "Arrivals", secondaryLabel: "Departures" }}
+      />
+
       {/* Filter */}
       <FilterBar
         searchValue={searchTerm}
@@ -472,6 +507,7 @@ export default function CheckInOutPage() {
           setStatusFilter("All");
           setDateFrom("");
           setDateTo("");
+          setSelectedCalendarDate(null);
         }}
       />
 

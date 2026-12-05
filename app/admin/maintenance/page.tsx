@@ -11,8 +11,12 @@ import {
   Pagination,
   StatusBadge,
   ErrorBanner,
+  MonthCalendar,
+  EmptyState,
   usePagination,
   useToast,
+  type CalendarDayMarker,
+  type CalendarDotTone,
 } from "@/components/staff";
 import { SkeletonTable } from "@/components/shared/SkeletonTable";
 import { Button } from "@/components/ui/button";
@@ -39,6 +43,8 @@ import {
   Edit,
   AlertTriangle,
   Wrench,
+  Calendar as CalendarIcon,
+  List,
 } from "lucide-react";
 
 const MAINT_STATUS_FILTERS = ["All", "Pending", "In Progress", "Completed", "Cancelled"];
@@ -53,6 +59,8 @@ export default function MaintenancePage() {
   const [blockedAlerts, setBlockedAlerts] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string>("");
+  const [viewMode, setViewMode] = useState<"list" | "calendar">("list");
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState<string>(mauritiusToday());
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [priorityFilter, setPriorityFilter] = useState<string>("All");
@@ -249,6 +257,42 @@ export default function MaintenancePage() {
     }
   };
 
+  const isOverdueTicket = (r: any) => {
+    const st = normalizeMaintStatus(r.request_status || "Pending");
+    if (st !== "Pending" && st !== "In Progress") return false;
+    const ref = r.date_created || r.request_date;
+    if (!ref) return false;
+    const ageHours = (Date.now() - new Date(ref).getTime()) / 3_600_000;
+    return (r.priority === "Urgent" && ageHours > 24) || (r.priority === "High" && ageHours > 72);
+  };
+
+  const maintMarkers: Record<string, CalendarDayMarker> = {};
+  for (const r of requests) {
+    if (!r.request_date) continue;
+    const dStr = instantToMauritiusParts(r.request_date).dateStr;
+    const overdue = isOverdueTicket(r);
+    const tone: CalendarDotTone = overdue
+      ? "red"
+      : normalizeMaintStatus(r.request_status) === "Completed"
+      ? "emerald"
+      : "amber";
+    if (!maintMarkers[dStr]) {
+      maintMarkers[dStr] = { count: 1, dots: [tone] };
+    } else {
+      maintMarkers[dStr].count += 1;
+      if (overdue && !maintMarkers[dStr].dots?.includes("red")) {
+        maintMarkers[dStr].dots = ["red", ...(maintMarkers[dStr].dots || []).slice(0, 2)];
+      } else if ((maintMarkers[dStr].dots?.length || 0) < 3) {
+        maintMarkers[dStr].dots?.push(tone);
+      }
+    }
+  }
+
+  const selectedDayTickets = requests.filter((r) => {
+    if (!r.request_date) return false;
+    return instantToMauritiusParts(r.request_date).dateStr === selectedCalendarDate;
+  });
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
@@ -258,11 +302,33 @@ export default function MaintenancePage() {
             High and Urgent open tickets set the room to Maintenance (blocked from sale). Low and Medium do not block rooms.
           </p>
         </div>
-        {canWrite && (
-          <Button onClick={handleOpenAdd} variant="gold" className="gap-2">
-            <Plus className="h-4 w-4" /> Create Ticket
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1">
+            <button
+              type="button"
+              onClick={() => setViewMode("list")}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition ${
+                viewMode === "list" ? "bg-navy-900 text-white" : "text-slate-600 hover:bg-white"
+              }`}
+            >
+              <List className="h-3.5 w-3.5" /> List
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("calendar")}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition ${
+                viewMode === "calendar" ? "bg-navy-900 text-white" : "text-slate-600 hover:bg-white"
+              }`}
+            >
+              <CalendarIcon className="h-3.5 w-3.5" /> Calendar
+            </button>
+          </div>
+          {canWrite && (
+            <Button onClick={handleOpenAdd} variant="gold" className="gap-2">
+              <Plus className="h-4 w-4" /> Create Ticket
+            </Button>
+          )}
+        </div>
       </div>
 
       {blockedAlerts.length > 0 && (
@@ -279,6 +345,75 @@ export default function MaintenancePage() {
       )}
 
       <ErrorBanner message={loadError} onRetry={fetchData} onDismiss={() => setLoadError("")} />
+
+      {viewMode === "calendar" ? (
+        <MonthCalendar
+          selectedDate={selectedCalendarDate}
+          onSelectDate={setSelectedCalendarDate}
+          dayMarkers={maintMarkers}
+          detailTitle={`Tickets Reported on ${selectedCalendarDate}`}
+          legendItems={[
+            { label: "Overdue Open", colorClass: "bg-red-600" },
+            { label: "Open", colorClass: "bg-amber-500" },
+            { label: "Completed", colorClass: "bg-emerald-500" },
+          ]}
+          detailContent={
+            selectedDayTickets.length === 0 ? (
+              <EmptyState
+                icon={Wrench}
+                title="No tickets on this date"
+                description="Select a highlighted date on the calendar to review or update tickets."
+              />
+            ) : (
+              <div className="space-y-2.5">
+                {selectedDayTickets.map((r) => {
+                  const ticketId = Number(r.maintenance_id || r.mr_id);
+                  const currentStatus = normalizeMaintStatus(r.request_status || "Pending");
+                  const overdue = isOverdueTicket(r);
+                  return (
+                    <div
+                      key={ticketId}
+                      className={`p-3 rounded-lg border space-y-2 text-xs ${
+                        overdue ? "border-red-300 bg-red-50/40" : "border-slate-200 bg-slate-50/60"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-navy-900">
+                            #{ticketId} - Room #{r.room_room_id}
+                          </span>
+                          <StatusBadge status={r.priority} />
+                          {overdue && <Badge className="bg-red-600 text-white text-[10px]">Overdue</Badge>}
+                        </div>
+                        {canWrite ? (
+                          <Select
+                            value={currentStatus}
+                            onValueChange={(val) => handleInlineUpdate(ticketId, { status: val })}
+                          >
+                            <SelectTrigger className="h-7 w-32 bg-white text-xs">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="Pending">Pending</SelectItem>
+                              <SelectItem value="In Progress">In Progress</SelectItem>
+                              <SelectItem value="Completed">Completed</SelectItem>
+                              <SelectItem value="Cancelled">Cancelled</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <StatusBadge status={currentStatus} />
+                        )}
+                      </div>
+                      <p className="text-slate-600">{r.mr_desc}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            )
+          }
+        />
+      ) : (
+        <>
 
       <FilterBar
         searchValue={searchTerm}
@@ -329,7 +464,7 @@ export default function MaintenancePage() {
         <SkeletonTable rows={5} columns={7} />
       ) : (
         <div className="space-y-4">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+          <div className="hidden md:block bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold border-b border-slate-200">
                 <tr>
@@ -433,6 +568,38 @@ export default function MaintenancePage() {
             </table>
           </div>
 
+          <div className="md:hidden space-y-3">
+            {pagination.pageItems.length === 0 ? (
+              <div className="bg-white rounded-xl border border-slate-200 p-6 text-center text-slate-400 text-sm">
+                No maintenance tickets found.
+              </div>
+            ) : (
+              pagination.pageItems.map((r) => {
+                const ticketId = Number(r.maintenance_id || r.mr_id);
+                const currentStatus = normalizeMaintStatus(r.request_status || "Pending");
+                return (
+                  <div key={ticketId} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono font-bold text-xs text-navy-900">
+                        #{ticketId} - Room #{r.room_room_id}
+                      </span>
+                      <StatusBadge status={currentStatus} />
+                    </div>
+                    <p className="text-xs text-slate-600">{r.mr_desc}</p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                      {getPriorityBadge(r.priority)}
+                      {canWrite && (
+                        <Button variant="outline" size="sm" onClick={() => handleOpenEdit(r)} className="h-7 text-xs">
+                          Edit
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
           <Pagination
             page={pagination.page}
             pageSize={pagination.pageSize}
@@ -445,6 +612,8 @@ export default function MaintenancePage() {
             itemLabel="tickets"
           />
         </div>
+      )}
+      </>
       )}
 
       {/* Modal */}

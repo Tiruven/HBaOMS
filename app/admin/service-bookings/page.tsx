@@ -10,6 +10,7 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 import {
   nowInstant,
   mauritiusToday,
+  addDaysToMauritiusDate,
   mauritiusToInstant,
   startOfMauritiusDay,
   instantToMauritiusParts,
@@ -20,8 +21,14 @@ import {
   FilterBar,
   Pagination,
   StatusBadge,
+  CalendarStrip,
+  MonthCalendar,
+  EmptyState,
   usePagination,
   useToast,
+  type CalendarStripDayMetric,
+  type CalendarDayMarker,
+  type CalendarDotTone,
 } from "@/components/staff";
 import { SkeletonTable } from "@/components/shared/SkeletonTable";
 import { Button } from "@/components/ui/button";
@@ -50,6 +57,8 @@ import {
   AlertCircle,
   Loader2,
   UtensilsCrossed,
+  Calendar as CalendarIcon,
+  Printer,
 } from "lucide-react";
 
 const SERVICE_STATUS_FILTERS = ["All", "Pending", "In Progress", "Completed", "Cancelled"];
@@ -83,6 +92,8 @@ export default function ServiceBookingsPage() {
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [dateFrom, setDateFrom] = useState<string>("");
   const [dateTo, setDateTo] = useState<string>("");
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState<string | null>(null);
+  const [showMonthCalendar, setShowMonthCalendar] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<"services" | "meal-plans">("services");
   const [updatingSbId, setUpdatingSbId] = useState<number | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -309,12 +320,14 @@ export default function ServiceBookingsPage() {
     }
   };
 
+  const todayStr = mauritiusToday();
   const dateValidation = validateDateRange(dateFrom, dateTo);
 
   const filtered = sbList.filter((sb) => {
+    const sDateStr = sb.service_date ? instantToMauritiusParts(sb.service_date).dateStr : "";
+    if (selectedCalendarDate && sDateStr !== selectedCalendarDate) return false;
     if (statusFilter !== "All" && sb.sb_status !== statusFilter) return false;
     if (dateValidation.valid && (dateFrom || dateTo)) {
-      const sDateStr = sb.service_date ? instantToMauritiusParts(sb.service_date).dateStr : "";
       if (dateFrom && sDateStr < dateFrom) return false;
       if (dateTo && sDateStr > dateTo) return false;
     }
@@ -323,6 +336,45 @@ export default function ServiceBookingsPage() {
     const custName = `${sb.booking?.customer?.cust_fname || ""} ${sb.booking?.customer?.cust_lname || ""}`.toLowerCase();
     return String(sb.sb_id).includes(search) || serviceName.includes(search) || custName.includes(search);
   });
+
+  const stripMetrics: Record<string, CalendarStripDayMetric> = {};
+  for (let i = 0; i < 7; i++) {
+    const d = addDaysToMauritiusDate(todayStr, i);
+    const items = sbList.filter(
+      (sb) =>
+        sb.sb_status !== "Cancelled" &&
+        (sb.service_date ? instantToMauritiusParts(sb.service_date).dateStr : "") === d
+    );
+    const openCount = items.filter((sb) => sb.sb_status === "Pending" || sb.sb_status === "In Progress").length;
+    stripMetrics[d] = {
+      primary: items.length,
+      secondary: openCount > 0 ? openCount : undefined,
+      primaryLabel: "orders",
+      secondaryLabel: openCount > 0 ? "open" : undefined,
+    };
+  }
+
+  const monthMarkers: Record<string, CalendarDayMarker> = {};
+  for (const sb of sbList) {
+    if (!sb.service_date) continue;
+    const dStr = instantToMauritiusParts(sb.service_date).dateStr;
+    const tone: CalendarDotTone =
+      sb.sb_status === "Completed"
+        ? "emerald"
+        : sb.sb_status === "In Progress"
+        ? "blue"
+        : sb.sb_status === "Cancelled"
+        ? "slate"
+        : "amber";
+    if (!monthMarkers[dStr]) {
+      monthMarkers[dStr] = { count: 1, dots: [tone] };
+    } else {
+      monthMarkers[dStr].count += 1;
+      if ((monthMarkers[dStr].dots?.length || 0) < 3) {
+        monthMarkers[dStr].dots?.push(tone);
+      }
+    }
+  }
 
   const filteredMealPlanRooms = mealPlanRooms.filter((rm) => {
     const q = searchTerm.toLowerCase();
@@ -338,7 +390,7 @@ export default function ServiceBookingsPage() {
   const sbPagination = usePagination(filtered, {
     defaultPageSize: 10,
     syncToUrl: true,
-    resetKey: `${searchTerm}|${statusFilter}|${dateFrom}|${dateTo}`,
+    resetKey: `${searchTerm}|${statusFilter}|${dateFrom}|${dateTo}|${selectedCalendarDate || ""}`,
   });
 
   const mealPagination = usePagination(filteredMealPlanRooms, {
@@ -347,12 +399,22 @@ export default function ServiceBookingsPage() {
     resetKey: searchTerm,
   });
 
-  const hasActiveFilters = Boolean(searchTerm || statusFilter !== "All" || dateFrom || dateTo);
+  const hasActiveFilters = Boolean(
+    searchTerm || statusFilter !== "All" || dateFrom || dateTo || selectedCalendarDate
+  );
 
   return (
     <div className="space-y-6">
+      {/* Print-only Meal Plan header */}
+      <div className="hidden print:block border-b border-slate-300 pb-3 mb-4">
+        <h1 className="text-xl font-bold text-slate-900">
+          {activeTab === "meal-plans" ? "HBaOMS Half Board & Full Board Meal Plan Rooms" : "HBaOMS Service Reservations"}
+        </h1>
+        <p className="text-xs text-slate-600">Printed on {todayStr} (MUT)</p>
+      </div>
+
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm print:hidden">
         <div>
           <h1 className="text-2xl font-bold text-navy-900">Service Operations & Meal Plans</h1>
           <p className="text-slate-500 text-sm">
@@ -361,36 +423,58 @@ export default function ServiceBookingsPage() {
               : "Track service delivery status and view rooms with Half Board (HB) or Full Board (FB) meal plans."}
           </p>
         </div>
-        {isAdmin && (
-          <Button onClick={handleOpenAdd} variant="gold" className="gap-2">
-            <Plus className="h-4 w-4" /> Book Service
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {activeTab === "meal-plans" && (
+            <Button variant="outline" size="sm" onClick={() => window.print()} className="gap-2">
+              <Printer className="h-4 w-4" /> Print Meal Plan
+            </Button>
+          )}
+          {isAdmin && (
+            <Button onClick={handleOpenAdd} variant="gold" className="gap-2">
+              <Plus className="h-4 w-4" /> Book Service
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2">
-        <button
-          onClick={() => setActiveTab("services")}
-          className={`px-4 py-2 rounded-xl text-sm font-semibold border transition ${
-            activeTab === "services"
-              ? "bg-navy-900 text-white border-navy-900"
-              : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-          }`}
-        >
-          Service Reservations ({sbList.length})
-        </button>
-        <button
-          onClick={() => setActiveTab("meal-plans")}
-          className={`px-4 py-2 rounded-xl text-sm font-semibold border transition inline-flex items-center gap-2 ${
-            activeTab === "meal-plans"
-              ? "bg-[#A37836] text-white border-[#A37836]"
-              : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-          }`}
-        >
-          <UtensilsCrossed className="h-4 w-4" />
-          HB & FB Meal Plan Rooms ({mealPlanRooms.length})
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => setActiveTab("services")}
+            className={`px-4 py-2 rounded-xl text-sm font-semibold border transition ${
+              activeTab === "services"
+                ? "bg-navy-900 text-white border-navy-900"
+                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            Service Reservations ({sbList.length})
+          </button>
+          <button
+            onClick={() => setActiveTab("meal-plans")}
+            className={`px-4 py-2 rounded-xl text-sm font-semibold border transition inline-flex items-center gap-2 ${
+              activeTab === "meal-plans"
+                ? "bg-[#A37836] text-white border-[#A37836]"
+                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            <UtensilsCrossed className="h-4 w-4" />
+            HB & FB Meal Plan Rooms ({mealPlanRooms.length})
+          </button>
+        </div>
+
+        {activeTab === "services" && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setShowMonthCalendar((prev) => !prev)}
+            className="gap-2 bg-white text-xs"
+          >
+            <CalendarIcon className="h-3.5 w-3.5 text-gold-600" />
+            {showMonthCalendar ? "7-Day Strip" : "Month Calendar"}
+          </Button>
+        )}
       </div>
 
       {feedbackMsg && (
@@ -408,7 +492,61 @@ export default function ServiceBookingsPage() {
         </div>
       )}
 
+      {activeTab === "services" && (
+        <div className="print:hidden">
+          {showMonthCalendar ? (
+            <MonthCalendar
+              selectedDate={selectedCalendarDate || todayStr}
+              onSelectDate={(d) => setSelectedCalendarDate(d)}
+              dayMarkers={monthMarkers}
+              detailTitle={`Service Orders on ${selectedCalendarDate || todayStr}`}
+              legendItems={[
+                { label: "Pending", colorClass: "bg-amber-500" },
+                { label: "In Progress", colorClass: "bg-blue-600" },
+                { label: "Completed", colorClass: "bg-emerald-500" },
+              ]}
+              detailContent={
+                filtered.length === 0 ? (
+                  <EmptyState
+                    title="No service orders on this date"
+                    description="Click another date on the calendar or Reset filters."
+                  />
+                ) : (
+                  <div className="space-y-2 text-xs">
+                    {filtered.slice(0, 8).map((sb) => (
+                      <div
+                        key={sb.sb_id}
+                        className="p-2.5 rounded-lg border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2"
+                      >
+                        <div>
+                          <div className="font-bold text-navy-900">
+                            #{sb.sb_id} - {sb.service?.service_name || "Service"}
+                          </div>
+                          <div className="text-slate-500">
+                            {formatMauritius(sb.time_in, "time")} to {formatMauritius(sb.time_out, "time")} | {sb.num_person} guest(s)
+                          </div>
+                        </div>
+                        <StatusBadge status={sb.sb_status} />
+                      </div>
+                    ))}
+                  </div>
+                )
+              }
+            />
+          ) : (
+            <CalendarStrip
+              days={7}
+              selectedDate={selectedCalendarDate}
+              onSelectDate={setSelectedCalendarDate}
+              dayMetrics={stripMetrics}
+              legend={{ primaryLabel: "Total Orders", secondaryLabel: "Open" }}
+            />
+          )}
+        </div>
+      )}
+
       <FilterBar
+        className="print:hidden"
         searchValue={searchTerm}
         onSearchChange={setSearchTerm}
         searchPlaceholder={
@@ -444,6 +582,7 @@ export default function ServiceBookingsPage() {
           setStatusFilter("All");
           setDateFrom("");
           setDateTo("");
+          setSelectedCalendarDate(null);
         }}
       />
 

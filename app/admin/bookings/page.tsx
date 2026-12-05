@@ -14,8 +14,12 @@ import {
   Pagination,
   StatusBadge,
   ErrorBanner,
+  MonthCalendar,
+  EmptyState,
   usePagination,
   useToast,
+  type CalendarDayMarker,
+  type CalendarDotTone,
 } from "@/components/staff";
 import { SkeletonTable } from "@/components/shared/SkeletonTable";
 import { Button } from "@/components/ui/button";
@@ -37,7 +41,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import Link from "next/link";
-import { Plus, Trash2, Edit, Eye } from "lucide-react";
+import { Plus, Trash2, Edit, Eye, Calendar as CalendarIcon, List } from "lucide-react";
 
 const BOOKING_STATUS_FILTERS = [
   "All",
@@ -59,6 +63,8 @@ export default function BookingsPage() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string>("");
+  const [viewMode, setViewMode] = useState<"list" | "calendar">("list");
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState<string>(mauritiusToday());
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [dateFrom, setDateFrom] = useState<string>("");
@@ -290,6 +296,35 @@ export default function BookingsPage() {
 
   const hasActiveFilters = Boolean(searchTerm || statusFilter !== "All" || dateFrom || dateTo);
 
+  const bookingMarkers: Record<string, CalendarDayMarker> = {};
+  for (const b of bookings) {
+    if (!b.booking_date) continue;
+    const dStr = instantToMauritiusParts(b.booking_date).dateStr;
+    const tone: CalendarDotTone =
+      b.booking_status === "Confirmed" || b.booking_status === "Checked Out"
+        ? "emerald"
+        : b.booking_status === "Checked In"
+        ? "blue"
+        : b.booking_status === "Cancelled"
+        ? "slate"
+        : b.booking_status === "No Show"
+        ? "purple"
+        : "amber";
+    if (!bookingMarkers[dStr]) {
+      bookingMarkers[dStr] = { count: 1, dots: [tone] };
+    } else {
+      bookingMarkers[dStr].count += 1;
+      if ((bookingMarkers[dStr].dots?.length || 0) < 3) {
+        bookingMarkers[dStr].dots?.push(tone);
+      }
+    }
+  }
+
+  const selectedDayBookings = bookings.filter((b) => {
+    if (!b.booking_date) return false;
+    return instantToMauritiusParts(b.booking_date).dateStr === selectedCalendarDate;
+  });
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -302,14 +337,84 @@ export default function BookingsPage() {
               : "View guest reservations, inspect dossiers, handle No Show updates, and trigger guest-requested cancellations."}
           </p>
         </div>
-        {isAdmin && (
-          <Button onClick={handleOpenAdd} variant="gold" className="gap-2">
-            <Plus className="h-4 w-4" /> New Booking
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1">
+            <button
+              type="button"
+              onClick={() => setViewMode("list")}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition ${
+                viewMode === "list" ? "bg-navy-900 text-white" : "text-slate-600 hover:bg-white"
+              }`}
+            >
+              <List className="h-3.5 w-3.5" /> List
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("calendar")}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition ${
+                viewMode === "calendar" ? "bg-navy-900 text-white" : "text-slate-600 hover:bg-white"
+              }`}
+            >
+              <CalendarIcon className="h-3.5 w-3.5" /> Calendar
+            </button>
+          </div>
+
+          {isAdmin && (
+            <Button onClick={handleOpenAdd} variant="gold" className="gap-2">
+              <Plus className="h-4 w-4" /> New Booking
+            </Button>
+          )}
+        </div>
       </div>
 
       <ErrorBanner message={loadError} onRetry={fetchData} onDismiss={() => setLoadError("")} />
+
+      {viewMode === "calendar" ? (
+        <MonthCalendar
+          selectedDate={selectedCalendarDate}
+          onSelectDate={setSelectedCalendarDate}
+          dayMarkers={bookingMarkers}
+          detailTitle={`Bookings Created on ${selectedCalendarDate}`}
+          legendItems={[
+            { label: "Confirmed", colorClass: "bg-emerald-500" },
+            { label: "Checked In", colorClass: "bg-blue-600" },
+            { label: "Pending", colorClass: "bg-amber-500" },
+            { label: "Cancelled", colorClass: "bg-slate-400" },
+          ]}
+          detailContent={
+            selectedDayBookings.length === 0 ? (
+              <EmptyState
+                title="No bookings on this date"
+                description="Select a highlighted date on the calendar to inspect reservations."
+              />
+            ) : (
+              <div className="space-y-2.5">
+                {selectedDayBookings.map((b) => (
+                  <div
+                    key={b.booking_id}
+                    className="p-3 rounded-lg border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div>
+                      <div className="font-bold text-navy-900">
+                        #{b.booking_id} -{" "}
+                        {b.customer ? `${b.customer.cust_fname} ${b.customer.cust_lname}` : "Guest"}
+                      </div>
+                      <div className="text-slate-500">Board Plan: {b.booking_type}</div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <StatusBadge status={b.booking_status} />
+                      <Button asChild variant="outline" size="sm" className="h-7 text-xs">
+                        <Link href={`/admin/bookings/${b.booking_id}`}>View</Link>
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          }
+        />
+      ) : (
+        <>
 
       {/* Filter Bar */}
       <FilterBar
@@ -466,6 +571,8 @@ export default function BookingsPage() {
             itemLabel="bookings"
           />
         </>
+      )}
+      </>
       )}
 
       {/* Add / Edit Modal */}

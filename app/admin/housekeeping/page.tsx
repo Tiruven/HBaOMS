@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/select";
 import { SkeletonTable } from "@/components/shared/SkeletonTable";
 import { formatDate } from "@/lib/utils";
-import { instantToMauritiusParts } from "@/lib/time";
+import { instantToMauritiusParts, mauritiusToday, addDaysToMauritiusDate } from "@/lib/time";
 import { validateMaxLength } from "@/lib/staffValidation";
 import {
   StaffPageHeader,
@@ -30,8 +30,10 @@ import {
   Pagination,
   StatusBadge,
   ErrorBanner,
+  CalendarStrip,
   usePagination,
   useToast,
+  type CalendarStripDayMetric,
 } from "@/components/staff";
 import {
   Sparkles,
@@ -267,11 +269,32 @@ export default function HousekeepingPage() {
         )}
       </div>
 
-      {/* Today's Check-Outs */}
+      {/* Today's Check-Outs & 3-Day Forecast */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
         <h2 className="text-lg font-bold text-navy-900 flex items-center gap-2">
-          <Clock className="h-5 w-5 text-gold-500" /> Today&apos;s Check-Outs ({todaysCheckouts.length})
+          <Clock className="h-5 w-5 text-gold-500" /> Today&apos;s Check-Outs ({todaysCheckouts.length}) & 3-Day Forecast
         </h2>
+        <CalendarStrip
+          days={3}
+          selectedDate={mauritiusToday()}
+          onSelectDate={() => {}}
+          allowClear={false}
+          allowNavigate={false}
+          dayMetrics={(() => {
+            const todayStr = mauritiusToday();
+            const byDay = data?.upcomingCheckoutsByDay || {};
+            const map: Record<string, CalendarStripDayMetric> = {};
+            for (let i = 0; i < 3; i++) {
+              const d = addDaysToMauritiusDate(todayStr, i);
+              map[d] = {
+                primary: Number(byDay[d] ?? (i === 0 ? todaysCheckouts.length : 0)),
+                primaryLabel: "check-outs",
+              };
+            }
+            return map;
+          })()}
+          className="border-slate-100 shadow-none p-2.5"
+        />
         {todaysCheckouts.length === 0 ? (
           <p className="text-xs text-slate-400">No rooms have checked out today.</p>
         ) : (
@@ -350,7 +373,7 @@ export default function HousekeepingPage() {
             </h2>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-slate-600 uppercase text-[11px] font-bold border-b">
                 <tr>
@@ -415,6 +438,44 @@ export default function HousekeepingPage() {
                 )}
               </tbody>
             </table>
+          </div>
+
+          <div className="md:hidden divide-y">
+            {reqPagination.pageItems.length === 0 ? (
+              <div className="p-6 text-center text-slate-400 text-sm">
+                No housekeeping requests match the selected filters.
+              </div>
+            ) : (
+              reqPagination.pageItems.map((r: any) => (
+                <div key={r.hk_req_id} className="p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-bold text-xs text-navy-900">
+                      #{r.hk_req_id} - Room #{r.room_room_id}
+                    </span>
+                    <StatusBadge status={r.request_status} />
+                  </div>
+                  <div className="text-xs text-slate-600">{r.request_type}</div>
+                  {r.description && <p className="text-xs text-slate-500">{r.description}</p>}
+                  <div className="pt-1 flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-slate-400">{formatDate(r.created_at)}</span>
+                    <Select
+                      value={r.request_status}
+                      onValueChange={(val) => handleStatusChange(r.hk_req_id, val)}
+                    >
+                      <SelectTrigger className="h-8 w-32 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Pending">Pending</SelectItem>
+                        <SelectItem value="In Progress">In Progress</SelectItem>
+                        <SelectItem value="Completed">Completed</SelectItem>
+                        <SelectItem value="Cancelled">Cancelled</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
 
