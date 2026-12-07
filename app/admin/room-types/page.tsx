@@ -304,6 +304,7 @@ export default function RoomTypesPage() {
         searchPlaceholder="Filter by room type..."
         onAddNew={handleOpenAdd}
         addNewLabel="Add Room Type"
+        pagination={{ defaultPageSize: 10, itemLabel: "room types" }}
       />
 
       <RoomTypeModal

@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { Notification } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 import { SkeletonTable } from "@/components/shared/SkeletonTable";
+import { Pagination, usePagination } from "@/components/staff";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -73,6 +74,11 @@ export default function NotificationsPage() {
     return String(n.notif_id).includes(search) || custName.includes(search) || n.notif_type.toLowerCase().includes(search);
   });
 
+  const pagination = usePagination(filtered, {
+    defaultPageSize: 10,
+    resetKey: searchTerm,
+  });
+
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "Sent":
@@ -127,14 +133,14 @@ export default function NotificationsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {filtered.length === 0 ? (
+                {pagination.pageItems.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
                       No notification logs found.
                     </td>
                   </tr>
                 ) : (
-                  filtered.map((n) => (
+                  pagination.pageItems.map((n) => (
                     <tr key={n.notif_id} className="hover:bg-slate-50/50">
                       <td className="px-4 py-3 font-mono font-bold text-navy-900">#{n.notif_id}</td>
                       <td className="px-4 py-3 font-medium text-slate-800">
@@ -180,7 +186,7 @@ export default function NotificationsPage() {
           </div>
 
           <div className="md:hidden space-y-4">
-            {filtered.map((n) => (
+            {pagination.pageItems.map((n) => (
               <div key={n.notif_id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2">
                 <div className="flex justify-between items-center">
                   <span className="font-mono font-bold text-xs text-gold-600">Notif #{n.notif_id}</span>
@@ -201,6 +207,18 @@ export default function NotificationsPage() {
               </div>
             ))}
           </div>
+
+          <Pagination
+            page={pagination.page}
+            pageSize={pagination.pageSize}
+            pageCount={pagination.pageCount}
+            totalItems={pagination.totalItems}
+            startIndex={pagination.startIndex}
+            endIndex={pagination.endIndex}
+            onPageChange={pagination.setPage}
+            onPageSizeChange={pagination.setPageSize}
+            itemLabel="notifications"
+          />
         </>
       )}
     </div>

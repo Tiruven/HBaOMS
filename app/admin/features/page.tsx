@@ -253,6 +253,7 @@ export default function FeaturesPage() {
         searchPlaceholder="Filter features..."
         onAddNew={handleOpenAdd}
         addNewLabel="Add Feature"
+        pagination={{ defaultPageSize: 10, itemLabel: "features" }}
         extraAction={
           <Button asChild variant="outline" className="gap-2">
             <Link href="/admin/room-features">

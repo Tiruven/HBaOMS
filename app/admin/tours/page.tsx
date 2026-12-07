@@ -292,6 +292,7 @@ export default function ToursPage() {
         searchPlaceholder="Filter tours by title..."
         onAddNew={handleOpenAdd}
         addNewLabel="Add Tour"
+        pagination={{ defaultPageSize: 10, itemLabel: "tours" }}
       />
 
       <TourModal

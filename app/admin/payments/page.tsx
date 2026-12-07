@@ -8,6 +8,7 @@ import { Payment, Booking, Refund } from "@/lib/types";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { nowInstant, mauritiusToday, startOfMauritiusDay } from "@/lib/time";
 import { SkeletonTable } from "@/components/shared/SkeletonTable";
+import { Pagination, usePagination } from "@/components/staff";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -155,6 +156,17 @@ export default function PaymentsPage() {
     return String(pId).includes(search) || String(p.booking_booking_id).includes(search) || custName.includes(search);
   });
 
+  const payPagination = usePagination(filtered, {
+    defaultPageSize: 10,
+    syncToUrl: true,
+    resetKey: searchTerm,
+  });
+
+  const refundPagination = usePagination(refunds, {
+    defaultPageSize: 10,
+    syncToUrl: false,
+  });
+
   return (
     <div className="space-y-8">
       {/* Header */}
@@ -202,14 +214,14 @@ export default function PaymentsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
-                  {filtered.length === 0 ? (
+                  {payPagination.pageItems.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
                         No payment transactions found.
                       </td>
                     </tr>
                   ) : (
-                    filtered.map((p) => {
+                    payPagination.pageItems.map((p) => {
                       const pId = p.payment_id || p.pay_id;
                       const linkedRefunds = refunds.filter((r) => r.payment_payment_id === pId);
 
@@ -258,7 +270,7 @@ export default function PaymentsPage() {
             </div>
 
             <div className="md:hidden space-y-4">
-              {filtered.map((p) => {
+              {payPagination.pageItems.map((p) => {
                 const pId = p.payment_id || p.pay_id;
                 return (
                   <div key={pId} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2">
@@ -280,6 +292,18 @@ export default function PaymentsPage() {
                 );
               })}
             </div>
+
+            <Pagination
+              page={payPagination.page}
+              pageSize={payPagination.pageSize}
+              pageCount={payPagination.pageCount}
+              totalItems={payPagination.totalItems}
+              startIndex={payPagination.startIndex}
+              endIndex={payPagination.endIndex}
+              onPageChange={payPagination.setPage}
+              onPageSizeChange={payPagination.setPageSize}
+              itemLabel="payments"
+            />
           </div>
 
           {/* Section 2: Processed Item Refunds Log (Decision F.3) */}
@@ -305,14 +329,14 @@ export default function PaymentsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 text-xs">
-                  {refunds.length === 0 ? (
+                  {refundPagination.pageItems.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
                         No refunds have been processed yet.
                       </td>
                     </tr>
                   ) : (
-                    refunds.map((r) => {
+                    refundPagination.pageItems.map((r) => {
                       let itemLabel = "Room Reservation";
                       if (r.item_type === "service") {
                         itemLabel = `Service: ${r.service_booking?.service?.service_name || `#${r.service_booking_id}`}`;
@@ -349,6 +373,18 @@ export default function PaymentsPage() {
                 </tbody>
               </table>
             </div>
+
+            <Pagination
+              page={refundPagination.page}
+              pageSize={refundPagination.pageSize}
+              pageCount={refundPagination.pageCount}
+              totalItems={refundPagination.totalItems}
+              startIndex={refundPagination.startIndex}
+              endIndex={refundPagination.endIndex}
+              onPageChange={refundPagination.setPage}
+              onPageSizeChange={refundPagination.setPageSize}
+              itemLabel="refunds"
+            />
           </div>
         </div>
       )}

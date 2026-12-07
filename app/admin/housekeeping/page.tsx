@@ -177,6 +177,11 @@ export default function HousekeepingPage() {
     resetKey: `${searchTerm}|${statusFilter}|${typeFilter}`,
   });
 
+  const checkoutPagination = usePagination(todaysCheckouts, {
+    defaultPageSize: 10,
+    syncToUrl: false,
+  });
+
   const hasActiveFilters = Boolean(searchTerm || statusFilter !== "All" || typeFilter !== "All");
 
   return (
@@ -298,36 +303,51 @@ export default function HousekeepingPage() {
         {todaysCheckouts.length === 0 ? (
           <p className="text-xs text-slate-400">No rooms have checked out today.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-600 uppercase font-bold border-b">
-                <tr>
-                  <th className="px-4 py-2">Room</th>
-                  <th className="px-4 py-2">Booking Ref</th>
-                  <th className="px-4 py-2">Check-Out Time</th>
-                  <th className="px-4 py-2">Type</th>
-                  <th className="px-4 py-2">Current Room Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {todaysCheckouts.map((c: any) => (
-                  <tr key={`${c.roomId}-${c.bookingId}`}>
-                    <td className="px-4 py-2.5 font-bold text-navy-900">
-                      Room #{c.roomId} ({c.roomDesc})
-                    </td>
-                    <td className="px-4 py-2.5 font-mono">#{c.bookingId}</td>
-                    <td className="px-4 py-2.5">
-                      {instantToMauritiusParts(c.checkoutTime).dateStr}{" "}
-                      {instantToMauritiusParts(c.checkoutTime).timeStr}
-                    </td>
-                    <td className="px-4 py-2.5">{c.checkoutType}</td>
-                    <td className="px-4 py-2.5">
-                      <StatusBadge status={c.derivedStatus} />
-                    </td>
+          <div className="space-y-3">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-600 uppercase font-bold border-b">
+                  <tr>
+                    <th className="px-4 py-2">Room</th>
+                    <th className="px-4 py-2">Booking Ref</th>
+                    <th className="px-4 py-2">Check-Out Time</th>
+                    <th className="px-4 py-2">Type</th>
+                    <th className="px-4 py-2">Current Room Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y">
+                  {checkoutPagination.pageItems.map((c: any) => (
+                    <tr key={`${c.roomId}-${c.bookingId}`}>
+                      <td className="px-4 py-2.5 font-bold text-navy-900">
+                        Room #{c.roomId} ({c.roomDesc})
+                      </td>
+                      <td className="px-4 py-2.5 font-mono">#{c.bookingId}</td>
+                      <td className="px-4 py-2.5">
+                        {instantToMauritiusParts(c.checkoutTime).dateStr}{" "}
+                        {instantToMauritiusParts(c.checkoutTime).timeStr}
+                      </td>
+                      <td className="px-4 py-2.5">{c.checkoutType}</td>
+                      <td className="px-4 py-2.5">
+                        <StatusBadge status={c.derivedStatus} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <Pagination
+              page={checkoutPagination.page}
+              pageSize={checkoutPagination.pageSize}
+              pageCount={checkoutPagination.pageCount}
+              totalItems={checkoutPagination.totalItems}
+              startIndex={checkoutPagination.startIndex}
+              endIndex={checkoutPagination.endIndex}
+              onPageChange={checkoutPagination.setPage}
+              onPageSizeChange={checkoutPagination.setPageSize}
+              itemLabel="check-outs"
+              className="shadow-none border-slate-100"
+            />
           </div>
         )}
       </div>

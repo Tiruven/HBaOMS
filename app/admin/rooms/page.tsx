@@ -358,6 +358,7 @@ export default function RoomsPage() {
         searchPlaceholder="Filter rooms by name/number..."
         onAddNew={isAdmin ? handleOpenAdd : undefined}
         addNewLabel="Add Room"
+        pagination={{ defaultPageSize: 10, itemLabel: "rooms" }}
       />
 
       <RoomModal

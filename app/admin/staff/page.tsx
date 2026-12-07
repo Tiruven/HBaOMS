@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SkeletonTable } from "@/components/shared/SkeletonTable";
+import { Pagination, usePagination } from "@/components/staff";
 import {
   UserPlus,
   Search,
@@ -197,6 +198,11 @@ export default function StaffPage() {
     );
   });
 
+  const pagination = usePagination(filteredStaff, {
+    defaultPageSize: 10,
+    resetKey: searchTerm,
+  });
+
   const filteredCandidates = customers.filter((c) => {
     const q = custSearch.trim().toLowerCase();
     const fullName = `${c.cust_fname} ${c.cust_lname}`.toLowerCase();
@@ -267,14 +273,14 @@ export default function StaffPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
-              {filteredStaff.length === 0 ? (
+              {pagination.pageItems.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
                     No staff records found.
                   </td>
                 </tr>
               ) : (
-                filteredStaff.map((member) => {
+                pagination.pageItems.map((member) => {
                   const isSelf = member.staff_id === currentAdminStaffId;
                   return (
                     <tr key={member.staff_id} className="hover:bg-slate-50/50">
@@ -347,6 +353,20 @@ export default function StaffPage() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {!loading && (
+        <Pagination
+          page={pagination.page}
+          pageSize={pagination.pageSize}
+          pageCount={pagination.pageCount}
+          totalItems={pagination.totalItems}
+          startIndex={pagination.startIndex}
+          endIndex={pagination.endIndex}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+          itemLabel="staff members"
+        />
       )}
 
       {/* Add Staff From Existing Account Modal */}

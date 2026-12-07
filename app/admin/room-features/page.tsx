@@ -6,6 +6,7 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import { Room, Feature } from "@/lib/types";
 import { SkeletonTable } from "@/components/shared/SkeletonTable";
+import { Pagination, usePagination } from "@/components/staff";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -164,6 +165,11 @@ export default function RoomFeaturesPage() {
     return roomText.includes(search) || featureText.includes(search);
   });
 
+  const pagination = usePagination(filtered, {
+    defaultPageSize: 10,
+    resetKey: searchTerm,
+  });
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -209,14 +215,14 @@ export default function RoomFeaturesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {filtered.length === 0 ? (
+                {pagination.pageItems.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="px-4 py-8 text-center text-slate-400">
                       No room feature links found.
                     </td>
                   </tr>
                 ) : (
-                  filtered.map((l) => (
+                  pagination.pageItems.map((l) => (
                     <tr key={`${l.room_room_id}-${l.feature_feature_id}`} className="hover:bg-slate-50/50">
                       <td className="px-4 py-3">
                         <Badge variant="outline" className="font-mono text-navy-900 border-navy-300">
@@ -249,7 +255,7 @@ export default function RoomFeaturesPage() {
           </div>
 
           <div className="md:hidden space-y-4">
-            {filtered.map((l) => (
+            {pagination.pageItems.map((l) => (
               <div key={`${l.room_room_id}-${l.feature_feature_id}`} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2">
                 <div className="flex justify-between items-center">
                   <Badge variant="outline" className="font-mono font-bold">Room #{l.room_room_id}</Badge>
@@ -273,6 +279,18 @@ export default function RoomFeaturesPage() {
               </div>
             ))}
           </div>
+
+          <Pagination
+            page={pagination.page}
+            pageSize={pagination.pageSize}
+            pageCount={pagination.pageCount}
+            totalItems={pagination.totalItems}
+            startIndex={pagination.startIndex}
+            endIndex={pagination.endIndex}
+            onPageChange={pagination.setPage}
+            onPageSizeChange={pagination.setPageSize}
+            itemLabel="room amenities"
+          />
         </>
       )}
 

@@ -16,6 +16,7 @@ import {
   addDaysToMauritiusDate,
 } from "@/lib/time";
 import { SkeletonTable } from "@/components/shared/SkeletonTable";
+import { Pagination, usePagination } from "@/components/staff";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -394,6 +395,11 @@ export default function TripsPage() {
     );
   });
 
+  const pagination = usePagination(filtered, {
+    defaultPageSize: 10,
+    resetKey: searchTerm,
+  });
+
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "Pending":
@@ -472,14 +478,14 @@ export default function TripsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {filtered.length === 0 ? (
+                {pagination.pageItems.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
                       No scheduled departures found.
                     </td>
                   </tr>
                 ) : (
-                  filtered.map((t) => (
+                  pagination.pageItems.map((t) => (
                     <tr key={t.trip_id} className="hover:bg-slate-50/50">
                       <td className="px-4 py-3 font-mono font-bold text-navy-900">#{t.trip_id}</td>
                       <td className="px-4 py-3 font-semibold text-slate-800">{t.tour?.tour_name || "Tour Excursion"}</td>
@@ -513,7 +519,7 @@ export default function TripsPage() {
           </div>
 
           <div className="md:hidden space-y-4">
-            {filtered.map((t) => (
+            {pagination.pageItems.map((t) => (
               <div key={t.trip_id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2">
                 <div className="flex justify-between items-center">
                   <span className="font-mono font-bold text-xs text-[#A37836]">Trip #{t.trip_id}</span>
@@ -536,6 +542,18 @@ export default function TripsPage() {
               </div>
             ))}
           </div>
+
+          <Pagination
+            page={pagination.page}
+            pageSize={pagination.pageSize}
+            pageCount={pagination.pageCount}
+            totalItems={pagination.totalItems}
+            startIndex={pagination.startIndex}
+            endIndex={pagination.endIndex}
+            onPageChange={pagination.setPage}
+            onPageSizeChange={pagination.setPageSize}
+            itemLabel="trips"
+          />
         </>
       )}
 

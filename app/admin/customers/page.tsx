@@ -8,6 +8,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { Customer } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 import { SkeletonTable } from "@/components/shared/SkeletonTable";
+import { Pagination, usePagination } from "@/components/staff";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -189,6 +190,11 @@ export default function CustomersPage() {
     return fullName.includes(search) || c.email.toLowerCase().includes(search) || (c.nationality || "").toLowerCase().includes(search);
   });
 
+  const pagination = usePagination(filtered, {
+    defaultPageSize: 10,
+    resetKey: searchTerm,
+  });
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -246,14 +252,14 @@ export default function CustomersPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {filtered.length === 0 ? (
+                {pagination.pageItems.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="px-4 py-8 text-center text-slate-400">
                       No customers found.
                     </td>
                   </tr>
                 ) : (
-                  filtered.map((c) => (
+                  pagination.pageItems.map((c) => (
                     <tr key={c.cust_id} className="hover:bg-slate-50/50">
                       <td className="px-4 py-3 font-mono font-bold text-navy-900">#{c.cust_id}</td>
                       <td className="px-4 py-3 font-medium text-slate-800">{c.cust_fname}</td>
@@ -285,7 +291,7 @@ export default function CustomersPage() {
           </div>
 
           <div className="md:hidden space-y-4">
-            {filtered.map((c) => (
+            {pagination.pageItems.map((c) => (
               <div key={c.cust_id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2">
                 <div className="flex justify-between items-center">
                   <h3 className="font-bold text-navy-900 text-base">{c.cust_fname} {c.cust_lname}</h3>
@@ -305,6 +311,18 @@ export default function CustomersPage() {
               </div>
             ))}
           </div>
+
+          <Pagination
+            page={pagination.page}
+            pageSize={pagination.pageSize}
+            pageCount={pagination.pageCount}
+            totalItems={pagination.totalItems}
+            startIndex={pagination.startIndex}
+            endIndex={pagination.endIndex}
+            onPageChange={pagination.setPage}
+            onPageSizeChange={pagination.setPageSize}
+            itemLabel="customers"
+          />
         </>
       )}
 

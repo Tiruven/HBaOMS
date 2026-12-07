@@ -14,6 +14,7 @@ import {
   endOfMauritiusDay,
 } from "@/lib/time";
 import { SkeletonTable } from "@/components/shared/SkeletonTable";
+import { Pagination, usePagination } from "@/components/staff";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -219,6 +220,11 @@ export default function PricingRulesPage() {
     return String(r.pr_id).includes(search) || typeName.includes(search) || (r.reason || "").toLowerCase().includes(search);
   });
 
+  const pagination = usePagination(filtered, {
+    defaultPageSize: 10,
+    resetKey: searchTerm,
+  });
+
   const formatOverride = (rate: number) => {
     const prefix = rate > 0 ? "+" : "";
     return `${prefix}${rate}%`;
@@ -266,14 +272,14 @@ export default function PricingRulesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {filtered.length === 0 ? (
+                {pagination.pageItems.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
                       No pricing rules defined.
                     </td>
                   </tr>
                 ) : (
-                  filtered.map((r) => (
+                  pagination.pageItems.map((r) => (
                     <tr key={r.pr_id} className="hover:bg-slate-50/50">
                       <td className="px-4 py-3 font-mono font-bold text-navy-900">#{r.pr_id}</td>
                       <td className="px-4 py-3 font-semibold text-slate-800">{r.room_type?.type || "Standard"}</td>
@@ -304,7 +310,7 @@ export default function PricingRulesPage() {
           </div>
 
           <div className="md:hidden space-y-4">
-            {filtered.map((r) => (
+            {pagination.pageItems.map((r) => (
               <div key={r.pr_id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2">
                 <div className="flex justify-between items-center">
                   <span className="font-bold text-navy-900">{r.room_type?.type}</span>
@@ -323,6 +329,18 @@ export default function PricingRulesPage() {
               </div>
             ))}
           </div>
+
+          <Pagination
+            page={pagination.page}
+            pageSize={pagination.pageSize}
+            pageCount={pagination.pageCount}
+            totalItems={pagination.totalItems}
+            startIndex={pagination.startIndex}
+            endIndex={pagination.endIndex}
+            onPageChange={pagination.setPage}
+            onPageSizeChange={pagination.setPageSize}
+            itemLabel="pricing rules"
+          />
         </>
       )}
 

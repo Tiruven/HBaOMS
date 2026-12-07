@@ -301,6 +301,7 @@ export default function ServicesPage() {
         searchPlaceholder="Filter services by name..."
         onAddNew={handleOpenAdd}
         addNewLabel="Add Service"
+        pagination={{ defaultPageSize: 10, itemLabel: "services" }}
       />
 
       <ServiceModal
