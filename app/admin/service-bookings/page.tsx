@@ -59,7 +59,9 @@ import {
   UtensilsCrossed,
   Calendar as CalendarIcon,
   Printer,
+  Download,
 } from "lucide-react";
+import { downloadCsv } from "@/lib/csvExport";
 
 const SERVICE_STATUS_FILTERS = ["All", "Pending", "In Progress", "Completed", "Cancelled"];
 
@@ -424,6 +426,58 @@ export default function ServiceBookingsPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={activeTab === "services" ? filtered.length === 0 : filteredMealPlanRooms.length === 0}
+            onClick={() => {
+              if (activeTab === "services") {
+                const { exportedCount, filename } = downloadCsv("hbaoms-service-bookings", filtered, [
+                  { header: "Service Booking ID", value: (sb) => sb.sb_id },
+                  { header: "Service Date", value: (sb) => formatDate(sb.service_date) },
+                  { header: "Time In", value: (sb) => sb.time_in || "" },
+                  { header: "Time Out", value: (sb) => sb.time_out || "" },
+                  { header: "Service Name", value: (sb) => sb.service?.service_name || "" },
+                  { header: "Booking ID", value: (sb) => sb.booking_booking_id },
+                  {
+                    header: "Guest Name",
+                    value: (sb) =>
+                      sb.booking?.customer
+                        ? `${sb.booking.customer.cust_fname || ""} ${sb.booking.customer.cust_lname || ""}`.trim()
+                        : "",
+                  },
+                  { header: "Guests", value: (sb) => sb.num_person ?? 1 },
+                  { header: "Total (MUR)", value: (sb) => Number(sb.total_amount || 0).toFixed(2) },
+                  { header: "Status", value: (sb) => sb.sb_status || "" },
+                  { header: "Cancellation Reason", value: (sb) => sb.cancellation_reason || "" },
+                ]);
+                toast({
+                  variant: "success",
+                  description: `Exported ${exportedCount} service booking(s) to ${filename}.`,
+                });
+              } else {
+                const { exportedCount, filename } = downloadCsv("hbaoms-meal-plans", filteredMealPlanRooms, [
+                  { header: "Room ID", value: (rm) => rm.roomId },
+                  { header: "Room Name", value: (rm) => rm.roomDesc || `Room #${rm.roomId}` },
+                  { header: "Room Type", value: (rm) => rm.roomType || "" },
+                  { header: "Booking ID", value: (rm) => rm.bookingId },
+                  { header: "Board Type", value: (rm) => rm.boardType },
+                  { header: "Adults", value: (rm) => rm.numAdults },
+                  { header: "Children", value: (rm) => rm.numChildren },
+                  { header: "Stay Status", value: (rm) => rm.stayStatus || "" },
+                  { header: "Check-In", value: (rm) => formatDate(rm.checkInDate) },
+                  { header: "Check-Out", value: (rm) => formatDate(rm.checkOutDate) },
+                ]);
+                toast({
+                  variant: "success",
+                  description: `Exported ${exportedCount} meal plan room(s) to ${filename}.`,
+                });
+              }
+            }}
+            className="gap-1.5"
+          >
+            <Download className="h-4 w-4" /> Export CSV
+          </Button>
           {activeTab === "meal-plans" && (
             <Button variant="outline" size="sm" onClick={() => window.print()} className="gap-2">
               <Printer className="h-4 w-4" /> Print Meal Plan

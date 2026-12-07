@@ -8,7 +8,8 @@ import { supabase } from "@/lib/supabaseClient";
 import { Customer } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 import { SkeletonTable } from "@/components/shared/SkeletonTable";
-import { Pagination, usePagination } from "@/components/staff";
+import { Pagination, usePagination, useToast } from "@/components/staff";
+import { downloadCsv } from "@/lib/csvExport";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,11 +28,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Search, Trash2, Edit, UserCheck } from "lucide-react";
+import { Plus, Search, Trash2, Edit, UserCheck, Download } from "lucide-react";
 
 export default function CustomersPage() {
   const { user } = useUser();
   const { role } = useStaffRole();
+  const { toast } = useToast();
   const isAdmin = role === "Admin";
 
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -214,11 +216,38 @@ export default function CustomersPage() {
               : "View registered guest profiles with masked passport numbers for front-desk lookup."}
           </p>
         </div>
-        {isAdmin && (
-          <Button onClick={handleOpenAdd} variant="gold" className="gap-2">
-            <Plus className="h-4 w-4" /> Add Customer
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={filtered.length === 0}
+            onClick={() => {
+              const { exportedCount, filename } = downloadCsv("hbaoms-customers", filtered, [
+                { header: "Customer ID", value: (c) => c.cust_id },
+                { header: "First Name", value: (c) => c.cust_fname || "" },
+                { header: "Last Name", value: (c) => c.cust_lname || "" },
+                { header: "Email", value: (c) => c.email || "" },
+                { header: "Contact Info", value: (c) => c.contact_info || "" },
+                { header: "Gender", value: (c) => c.gender || "" },
+                { header: "Nationality", value: (c) => c.nationality || "" },
+                { header: "Country", value: (c) => c.country || "" },
+                { header: "Passport Number", value: (c) => c.passport_number || "" },
+              ]);
+              toast({
+                variant: "success",
+                description: `Exported ${exportedCount} customer(s) to ${filename}.`,
+              });
+            }}
+            className="gap-1.5"
+          >
+            <Download className="h-4 w-4" /> Export CSV
           </Button>
-        )}
+          {isAdmin && (
+            <Button onClick={handleOpenAdd} variant="gold" className="gap-2">
+              <Plus className="h-4 w-4" /> Add Customer
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Filter */}

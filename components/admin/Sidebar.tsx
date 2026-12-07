@@ -28,6 +28,7 @@ import {
   Clock,
   Layers,
   MapPin,
+  BarChart3,
 } from "lucide-react";
 
 interface NavGroup {
@@ -44,6 +45,7 @@ const navGroups: NavGroup[] = [
     group: "Overview",
     items: [
       { title: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+      { title: "Reports & Export", href: "/admin/reports", icon: BarChart3 },
     ],
   },
   {

@@ -8,7 +8,8 @@ import { Payment, Booking, Refund } from "@/lib/types";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { nowInstant, mauritiusToday, startOfMauritiusDay } from "@/lib/time";
 import { SkeletonTable } from "@/components/shared/SkeletonTable";
-import { Pagination, usePagination } from "@/components/staff";
+import { Pagination, usePagination, useToast } from "@/components/staff";
+import { downloadCsv } from "@/lib/csvExport";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,10 +28,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Search, Trash2, CreditCard, DollarSign, RefreshCcw, FileText } from "lucide-react";
+import { Plus, Search, Trash2, CreditCard, DollarSign, RefreshCcw, FileText, Download } from "lucide-react";
 
 export default function PaymentsPage() {
   const { user } = useUser();
+  const { toast } = useToast();
   const [payments, setPayments] = useState<Payment[]>([]);
   const [refunds, setRefunds] = useState<any[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -175,9 +177,40 @@ export default function PaymentsPage() {
           <h1 className="text-2xl font-bold text-navy-900">Payment Transactions & Item Refunds</h1>
           <p className="text-slate-500 text-sm">Financial logs, item-linked refunds, and revenue amounts in MUR.</p>
         </div>
-        <Button onClick={handleOpenAdd} variant="gold" className="gap-2">
-          <Plus className="h-4 w-4" /> Record Payment
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={filtered.length === 0}
+            onClick={() => {
+              const { exportedCount, filename } = downloadCsv("hbaoms-payments", filtered, [
+                { header: "Payment ID", value: (p) => p.payment_id || p.pay_id },
+                { header: "Payment Date", value: (p) => formatDate(p.payment_date) },
+                { header: "Booking ID", value: (p) => p.booking_booking_id },
+                {
+                  header: "Guest Name",
+                  value: (p) =>
+                    p.booking?.customer
+                      ? `${p.booking.customer.cust_fname || ""} ${p.booking.customer.cust_lname || ""}`.trim()
+                      : "",
+                },
+                { header: "Payment Type", value: (p) => p.payment_type || "" },
+                { header: "Method", value: (p) => p.payment_method || "" },
+                { header: "Amount (MUR)", value: (p) => Number(p.payment_amount || p.amount_paid || 0).toFixed(2) },
+              ]);
+              toast({
+                variant: "success",
+                description: `Exported ${exportedCount} payment(s) to ${filename}.`,
+              });
+            }}
+            className="gap-1.5"
+          >
+            <Download className="h-4 w-4" /> Export CSV
+          </Button>
+          <Button onClick={handleOpenAdd} variant="gold" className="gap-2">
+            <Plus className="h-4 w-4" /> Record Payment
+          </Button>
+        </div>
       </div>
 
       <div className="relative max-w-md">
@@ -308,9 +341,37 @@ export default function PaymentsPage() {
 
           {/* Section 2: Processed Item Refunds Log (Decision F.3) */}
           <div className="space-y-3 pt-4 border-t border-slate-200">
-            <h2 className="text-base font-bold text-[#1A202C] flex items-center gap-2">
-              <RefreshCcw className="h-4 w-4 text-red-600" /> Item-Linked Refunds Log (Decision F.3)
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-[#1A202C] flex items-center gap-2">
+                <RefreshCcw className="h-4 w-4 text-red-600" /> Item-Linked Refunds Log (Decision F.3)
+              </h2>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={refunds.length === 0}
+                onClick={() => {
+                  const { exportedCount, filename } = downloadCsv("hbaoms-refunds", refunds, [
+                    { header: "Refund ID", value: (r) => r.refund_id },
+                    { header: "Refund Date", value: (r) => formatDate(r.refund_date) },
+                    { header: "Booking ID", value: (r) => r.booking_booking_id },
+                    { header: "Payment ID", value: (r) => r.payment_payment_id },
+                    { header: "Item Type", value: (r) => r.item_type || "room" },
+                    { header: "Amount (MUR)", value: (r) => Number(r.refund_amount || 0).toFixed(2) },
+                    { header: "Refund %", value: (r) => r.refund_percentage ?? "" },
+                    { header: "VAT (MUR)", value: (r) => Number(r.vat_amount || 0).toFixed(2) },
+                    { header: "Status", value: (r) => r.refund_status || "" },
+                    { header: "Reason", value: (r) => r.refund_reason || "" },
+                  ]);
+                  toast({
+                    variant: "success",
+                    description: `Exported ${exportedCount} refund(s) to ${filename}.`,
+                  });
+                }}
+                className="gap-1.5"
+              >
+                <Download className="h-4 w-4" /> Export Refunds CSV
+              </Button>
+            </div>
             <p className="text-xs text-slate-500">
               Audited refund records linked directly to room cancellations, service add-ons, or excursion trips with proportional VAT.
             </p>

@@ -7,6 +7,7 @@ import { StaffRole, Staff, normalizeStaffRole } from "@/lib/types";
 
 export type AdminModulePath =
   | "/admin/dashboard"
+  | "/admin/reports"
   | "/admin/room-types"
   | "/admin/rooms"
   | "/admin/features"
@@ -29,6 +30,7 @@ export type AdminModulePath =
 export const ROLE_PERMISSIONS: Record<StaffRole, AdminModulePath[]> = {
   Admin: [
     "/admin/dashboard",
+    "/admin/reports",
     "/admin/room-types",
     "/admin/rooms",
     "/admin/features",

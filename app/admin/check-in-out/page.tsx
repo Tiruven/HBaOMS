@@ -45,7 +45,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Trash2, AlertTriangle, RefreshCw, Bot } from "lucide-react";
+import { Plus, Trash2, AlertTriangle, RefreshCw, Bot, Download } from "lucide-react";
+import { downloadCsv } from "@/lib/csvExport";
 
 const STAY_STATUS_FILTERS = ["All", "Scheduled", "Checked In", "Checked Out", "Auto Checked Out"];
 
@@ -442,6 +443,37 @@ export default function CheckInOutPage() {
           <p className="text-slate-500 text-sm">Assign room stays to confirmed guest bookings with automated checkout and overlap verification.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={filteredStays.length === 0}
+            onClick={() => {
+              const { exportedCount, filename } = downloadCsv("hbaoms-stays", filteredStays, [
+                { header: "Room ID", value: (s) => s.room_room_id },
+                { header: "Room Name", value: (s) => s.room?.room_desc || `Room #${s.room_room_id}` },
+                { header: "Booking ID", value: (s) => s.booking_booking_id },
+                {
+                  header: "Guest Name",
+                  value: (s) =>
+                    s.booking?.customer
+                      ? `${s.booking.customer.cust_fname || ""} ${s.booking.customer.cust_lname || ""}`.trim()
+                      : "",
+                },
+                { header: "Scheduled Check-In", value: (s) => formatDate(s.check_in_date) },
+                { header: "Scheduled Check-Out", value: (s) => formatDate(s.check_out_date) },
+                { header: "Actual Check-In", value: (s) => (s.actual_check_in ? formatDate(s.actual_check_in) : "") },
+                { header: "Actual Check-Out", value: (s) => (s.actual_check_out ? formatDate(s.actual_check_out) : "") },
+                { header: "Stay Status", value: (s) => s.status || "Scheduled" },
+              ]);
+              toast({
+                variant: "success",
+                description: `Exported ${exportedCount} stay(s) to ${filename}.`,
+              });
+            }}
+            className="gap-1.5"
+          >
+            <Download className="h-4 w-4" /> Export CSV
+          </Button>
           <Button
             onClick={handleManualAutoCheckoutSync}
             variant="outline"

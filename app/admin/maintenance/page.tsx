@@ -45,7 +45,9 @@ import {
   Wrench,
   Calendar as CalendarIcon,
   List,
+  Download,
 } from "lucide-react";
+import { downloadCsv } from "@/lib/csvExport";
 
 const MAINT_STATUS_FILTERS = ["All", "Pending", "In Progress", "Completed", "Cancelled"];
 
@@ -323,6 +325,30 @@ export default function MaintenancePage() {
               <CalendarIcon className="h-3.5 w-3.5" /> Calendar
             </button>
           </div>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={filtered.length === 0}
+            onClick={() => {
+              const { exportedCount, filename } = downloadCsv("hbaoms-maintenance", filtered, [
+                { header: "Ticket ID", value: (m) => m.maintenance_id || m.mr_id },
+                { header: "Request Date", value: (m) => formatDate(m.request_date) },
+                { header: "Room ID", value: (m) => m.room_room_id },
+                { header: "Room Name", value: (m) => m.room?.room_desc || `Room #${m.room_room_id}` },
+                { header: "Priority", value: (m) => m.priority || "" },
+                { header: "Status", value: (m) => normalizeMaintStatus(m.request_status || "Pending") },
+                { header: "Description", value: (m) => m.mr_desc || "" },
+                { header: "Reported By", value: (m) => m.created_by || "" },
+              ]);
+              toast({
+                variant: "success",
+                description: `Exported ${exportedCount} maintenance ticket(s) to ${filename}.`,
+              });
+            }}
+            className="gap-1.5"
+          >
+            <Download className="h-4 w-4" /> Export CSV
+          </Button>
           {canWrite && (
             <Button onClick={handleOpenAdd} variant="gold" className="gap-2">
               <Plus className="h-4 w-4" /> Create Ticket
@@ -553,7 +579,31 @@ export default function MaintenancePage() {
                             </Badge>
                           )}
                         </td>
-                        {canWrite && (
+                        <Button
+            variant="outline"
+            size="sm"
+            disabled={filtered.length === 0}
+            onClick={() => {
+              const { exportedCount, filename } = downloadCsv("hbaoms-maintenance", filtered, [
+                { header: "Ticket ID", value: (m) => m.maintenance_id || m.mr_id },
+                { header: "Request Date", value: (m) => formatDate(m.request_date) },
+                { header: "Room ID", value: (m) => m.room_room_id },
+                { header: "Room Name", value: (m) => m.room?.room_desc || `Room #${m.room_room_id}` },
+                { header: "Priority", value: (m) => m.priority || "" },
+                { header: "Status", value: (m) => normalizeMaintStatus(m.request_status || "Pending") },
+                { header: "Description", value: (m) => m.mr_desc || "" },
+                { header: "Reported By", value: (m) => m.created_by || "" },
+              ]);
+              toast({
+                variant: "success",
+                description: `Exported ${exportedCount} maintenance ticket(s) to ${filename}.`,
+              });
+            }}
+            className="gap-1.5"
+          >
+            <Download className="h-4 w-4" /> Export CSV
+          </Button>
+          {canWrite && (
                           <td className="px-4 py-3 text-right">
                             <Button variant="ghost" size="sm" onClick={() => handleOpenEdit(r)}>
                               <Edit className="h-4 w-4 text-slate-600" />
@@ -588,7 +638,31 @@ export default function MaintenancePage() {
                     <p className="text-xs text-slate-600">{r.mr_desc}</p>
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
                       {getPriorityBadge(r.priority)}
-                      {canWrite && (
+                      <Button
+            variant="outline"
+            size="sm"
+            disabled={filtered.length === 0}
+            onClick={() => {
+              const { exportedCount, filename } = downloadCsv("hbaoms-maintenance", filtered, [
+                { header: "Ticket ID", value: (m) => m.maintenance_id || m.mr_id },
+                { header: "Request Date", value: (m) => formatDate(m.request_date) },
+                { header: "Room ID", value: (m) => m.room_room_id },
+                { header: "Room Name", value: (m) => m.room?.room_desc || `Room #${m.room_room_id}` },
+                { header: "Priority", value: (m) => m.priority || "" },
+                { header: "Status", value: (m) => normalizeMaintStatus(m.request_status || "Pending") },
+                { header: "Description", value: (m) => m.mr_desc || "" },
+                { header: "Reported By", value: (m) => m.created_by || "" },
+              ]);
+              toast({
+                variant: "success",
+                description: `Exported ${exportedCount} maintenance ticket(s) to ${filename}.`,
+              });
+            }}
+            className="gap-1.5"
+          >
+            <Download className="h-4 w-4" /> Export CSV
+          </Button>
+          {canWrite && (
                         <Button variant="outline" size="sm" onClick={() => handleOpenEdit(r)} className="h-7 text-xs">
                           Edit
                         </Button>

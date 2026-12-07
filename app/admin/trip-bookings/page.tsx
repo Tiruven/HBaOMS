@@ -28,7 +28,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Compass, Users, RefreshCw, ArrowUpDown, Calendar as CalendarIcon, List, Printer } from "lucide-react";
+import { Compass, Users, RefreshCw, ArrowUpDown, Calendar as CalendarIcon, List, Printer, Download } from "lucide-react";
+import { downloadCsv } from "@/lib/csvExport";
 
 const TRIP_STATUS_FILTERS = ["All", "Pending", "In Progress", "Completed", "Cancelled"];
 
@@ -256,6 +257,71 @@ export default function TripBookingsManifestPage() {
           </div>
           <Button variant="outline" size="sm" onClick={() => window.print()} className="gap-2">
             <Printer className="h-4 w-4" /> Print Manifest
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={(viewMode === "calendar" ? selectedDayManifests : filteredManifests).length === 0}
+            onClick={() => {
+              const sourceManifests = viewMode === "calendar" ? selectedDayManifests : filteredManifests;
+              const rows: any[] = [];
+              for (const trip of sourceManifests) {
+                const tripDateStr = trip.trip_date ? formatDate(trip.trip_date) : "";
+                const bookings = trip.bookings || [];
+                if (bookings.length === 0) {
+                  rows.push({
+                    tripId: trip.trip_id,
+                    tripDate: tripDateStr,
+                    tourName: trip.tour?.tour_name || "",
+                    startTime: trip.start_time || "",
+                    returnTime: trip.return_time || "",
+                    tripStatus: trip.trip_status || "",
+                    bookingId: "",
+                    guestName: "No passengers booked",
+                    adults: 0,
+                    children: 0,
+                    passengerStatus: "",
+                  });
+                } else {
+                  for (const tb of bookings) {
+                    const cust = tb.booking?.customer;
+                    rows.push({
+                      tripId: trip.trip_id,
+                      tripDate: tripDateStr,
+                      tourName: trip.tour?.tour_name || "",
+                      startTime: trip.start_time || "",
+                      returnTime: trip.return_time || "",
+                      tripStatus: trip.trip_status || "",
+                      bookingId: tb.booking_booking_id,
+                      guestName: cust ? `${cust.cust_fname || ""} ${cust.cust_lname || ""}`.trim() : "",
+                      adults: tb.num_adult ?? 0,
+                      children: tb.num_child ?? 0,
+                      passengerStatus: tb.tb_status || "Pending",
+                    });
+                  }
+                }
+              }
+              const { exportedCount, filename } = downloadCsv("hbaoms-trip-manifests", rows, [
+                { header: "Trip ID", value: (r) => r.tripId },
+                { header: "Trip Date", value: (r) => r.tripDate },
+                { header: "Tour Name", value: (r) => r.tourName },
+                { header: "Start Time", value: (r) => r.startTime },
+                { header: "Return Time", value: (r) => r.returnTime },
+                { header: "Trip Status", value: (r) => r.tripStatus },
+                { header: "Booking ID", value: (r) => r.bookingId },
+                { header: "Guest Name", value: (r) => r.guestName },
+                { header: "Adults", value: (r) => r.adults },
+                { header: "Children", value: (r) => r.children },
+                { header: "Passenger Status", value: (r) => r.passengerStatus },
+              ]);
+              toast({
+                variant: "success",
+                description: `Exported ${exportedCount} manifest row(s) to ${filename}.`,
+              });
+            }}
+            className="gap-2"
+          >
+            <Download className="h-4 w-4" /> Export CSV
           </Button>
           <Button variant="outline" size="sm" onClick={fetchData} className="gap-2">
             <RefreshCw className="h-4 w-4" /> Refresh

@@ -41,7 +41,9 @@ import {
   Clock,
   AlertTriangle,
   ClipboardList,
+  Download,
 } from "lucide-react";
+import { downloadCsv } from "@/lib/csvExport";
 
 const HK_STATUS_FILTERS = ["All", "Pending", "In Progress", "Completed", "Cancelled"];
 
@@ -195,9 +197,35 @@ export default function HousekeepingPage() {
         isRefreshing={loading}
         lastUpdated={lastUpdated}
         actions={
-          <Button onClick={handleOpenAdd} variant="gold" size="sm" className="gap-2 h-9">
-            <Plus className="h-4 w-4" /> Log Housekeeping Request
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={filteredRequests.length === 0}
+              onClick={() => {
+                const { exportedCount, filename } = downloadCsv<any>("hbaoms-housekeeping", filteredRequests, [
+                  { header: "Request ID", value: (r: any) => r.hk_req_id },
+                  { header: "Created At", value: (r: any) => formatDate(r.created_at) },
+                  { header: "Room ID", value: (r: any) => r.room_room_id },
+                  { header: "Room Name", value: (r: any) => r.room?.room_desc || `Room #${r.room_room_id}` },
+                  { header: "Request Type", value: (r: any) => r.request_type || "" },
+                  { header: "Status", value: (r: any) => r.request_status || "" },
+                  { header: "Notes", value: (r: any) => r.description || "" },
+                  { header: "Completed At", value: (r: any) => (r.completed_at ? formatDate(r.completed_at) : "") },
+                ]);
+                toast({
+                  variant: "success",
+                  description: `Exported ${exportedCount} housekeeping request(s) to ${filename}.`,
+                });
+              }}
+              className="gap-1.5 h-9"
+            >
+              <Download className="h-4 w-4" /> Export CSV
+            </Button>
+            <Button onClick={handleOpenAdd} variant="gold" size="sm" className="gap-2 h-9">
+              <Plus className="h-4 w-4" /> Log Housekeeping Request
+            </Button>
+          </div>
         }
       />
 
