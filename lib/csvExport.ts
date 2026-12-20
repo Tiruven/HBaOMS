@@ -20,30 +20,33 @@ const PLAIN_NUMBER_RE = /^-?\d+(\.\d+)?$/;
 export function escapeCsvCell(raw: unknown): string {
   if (raw === null || raw === undefined) return "";
 
-  let str = raw instanceof Date ? raw.toISOString() : String(raw);
+  let cellText = raw instanceof Date ? raw.toISOString() : String(raw);
 
+  // Prefix formula-triggering characters with ' to block spreadsheet injection, sparing plain negatives like -1500.5
   if (typeof raw !== "number") {
-    const trimmedLeft = str.trimStart();
-    if (FORMULA_PREFIX_RE.test(trimmedLeft) && !PLAIN_NUMBER_RE.test(str.trim())) {
-      str = `'${str}`;
+    const trimmedLeft = cellText.trimStart();
+    if (FORMULA_PREFIX_RE.test(trimmedLeft) && !PLAIN_NUMBER_RE.test(cellText.trim())) {
+      cellText = `'${cellText}`;
     }
   }
 
-  if (/[,"\n\r]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
+  // RFC 4180 quote wrapping for cells containing commas, quotes, or newlines
+  if (/[,"\n\r]/.test(cellText)) {
+    return `"${cellText.replace(/"/g, '""')}"`;
   }
 
-  return str;
+  return cellText;
 }
 
 /**
  * Builds a UTF-8 BOM-prefixed CSV string for clean Excel rendering.
  */
 export function buildCsvString<T>(rows: T[], columns: CsvColumn<T>[]): string {
-  const headerLine = columns.map((c) => escapeCsvCell(c.header)).join(",");
+  const headerLine = columns.map((column) => escapeCsvCell(column.header)).join(",");
   const bodyLines = rows.map((row) =>
-    columns.map((col) => escapeCsvCell(col.value(row))).join(",")
+    columns.map((column) => escapeCsvCell(column.value(row))).join(",")
   );
+  // Prepend UTF-8 BOM so Microsoft Excel detects UTF-8 characters cleanly
   return "\uFEFF" + [headerLine, ...bodyLines].join("\r\n");
 }
 
@@ -62,8 +65,8 @@ export function downloadCsv<T>(
       .replace(/^-+|-+$/g, "") || "hbaoms-export";
 
   const filename = `${cleanPrefix}-${mauritiusToday()}.csv`;
-  const csv = buildCsvString(rows, columns);
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const csvContent = buildCsvString(rows, columns);
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
 
   const link = document.createElement("a");

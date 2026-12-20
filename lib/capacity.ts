@@ -18,20 +18,21 @@ export async function checkServiceSlotCapacity(
   timeIn: string,
   timeOut: string
 ): Promise<SlotCapacityResult> {
-  const { data: srv } = await supabase
+  const { data: serviceRecord } = await supabase
     .from("service")
     .select("capacity, service_type")
     .eq("service_id", serviceId)
     .single();
 
-  const capacity = srv?.capacity || 5;
+  const capacity = serviceRecord?.capacity || 5;
 
-  if (srv?.service_type === "on_demand") {
+  // On-demand services have no fixed time slot collisions to check
+  if (serviceRecord?.service_type === "on_demand") {
     return { available: true, bookedCount: 0, capacity, remaining: capacity };
   }
 
   // Find non-cancelled overlapping service bookings
-  const { data: bookings } = await supabase
+  const { data: activeServiceBookings } = await supabase
     .from("service_booking")
     .select("sb_id, time_in, time_out, sb_status")
     .eq("service_service_id", serviceId)
@@ -41,10 +42,11 @@ export async function checkServiceSlotCapacity(
   const targetInMs = parseToInstant(timeIn).getTime();
   const targetOutMs = parseToInstant(timeOut).getTime();
 
-  const overlapping = (bookings || []).filter((b) => {
-    const bInMs = parseToInstant(b.time_in).getTime();
-    const bOutMs = parseToInstant(b.time_out).getTime();
-    return bInMs < targetOutMs && bOutMs > targetInMs;
+  // Half-open interval overlap: touching slots (e.g. 10:00-11:00 and 11:00-12:00) do not collide
+  const overlapping = (activeServiceBookings || []).filter((existingBooking) => {
+    const bookingStartMs = parseToInstant(existingBooking.time_in).getTime();
+    const bookingEndMs = parseToInstant(existingBooking.time_out).getTime();
+    return bookingStartMs < targetOutMs && bookingEndMs > targetInMs;
   });
 
   const bookedCount = overlapping.length;
@@ -77,16 +79,17 @@ export async function checkTripCapacity(
 
   const capacity = trip?.capacity || 20;
 
-  const { data: bookings } = await supabase
+  const { data: tripBookings } = await supabase
     .from("trip_booking")
     .select("num_adult, num_child, tb_status, booking!inner(booking_status)")
     .eq("trip_trip_id", tripId)
     .neq("booking.booking_status", "Cancelled");
 
-  const bookedSeats = (bookings || [])
-    .filter((b: any) => b.tb_status !== "Cancelled")
-    .reduce((sum, b) => {
-      return sum + (Number(b.num_adult) || 0) + (Number(b.num_child) || 0);
+  // Exclude individually cancelled passenger bookings in addition to cancelled parent bookings
+  const bookedSeats = (tripBookings || [])
+    .filter((tripBookingRow: any) => tripBookingRow.tb_status !== "Cancelled")
+    .reduce((seatSum, tripBookingRow) => {
+      return seatSum + (Number(tripBookingRow.num_adult) || 0) + (Number(tripBookingRow.num_child) || 0);
     }, 0);
 
   const remainingSeats = Math.max(0, capacity - bookedSeats);
@@ -109,27 +112,28 @@ export async function getTripsRemainingSeatsBatch(
 ): Promise<Record<number, number>> {
   if (!tripList || tripList.length === 0) return {};
 
-  const tripIds = tripList.map((t) => t.trip_id);
+  const tripIds = tripList.map((tripItem) => tripItem.trip_id);
 
-  const { data: bookings } = await supabase
+  // Batch fetch all non-cancelled trip bookings in one query to avoid N+1 database calls
+  const { data: tripBookings } = await supabase
     .from("trip_booking")
     .select("trip_trip_id, num_adult, num_child, tb_status, booking!inner(booking_status)")
     .in("trip_trip_id", tripIds)
     .neq("booking.booking_status", "Cancelled");
 
   const bookedSeatsMap: Record<number, number> = {};
-  (bookings || []).forEach((b: any) => {
-    if (b.tb_status !== "Cancelled") {
-      const seats = (Number(b.num_adult) || 0) + (Number(b.num_child) || 0);
-      bookedSeatsMap[b.trip_trip_id] = (bookedSeatsMap[b.trip_trip_id] || 0) + seats;
+  (tripBookings || []).forEach((tripBookingRow: any) => {
+    if (tripBookingRow.tb_status !== "Cancelled") {
+      const passengerCount = (Number(tripBookingRow.num_adult) || 0) + (Number(tripBookingRow.num_child) || 0);
+      bookedSeatsMap[tripBookingRow.trip_trip_id] = (bookedSeatsMap[tripBookingRow.trip_trip_id] || 0) + passengerCount;
     }
   });
 
   const seatMap: Record<number, number> = {};
-  tripList.forEach((t) => {
-    const booked = bookedSeatsMap[t.trip_id] || 0;
-    const cap = t.capacity || 20;
-    seatMap[t.trip_id] = Math.max(0, cap - booked);
+  tripList.forEach((tripItem) => {
+    const booked = bookedSeatsMap[tripItem.trip_id] || 0;
+    const tripCapacity = tripItem.capacity || 20;
+    seatMap[tripItem.trip_id] = Math.max(0, tripCapacity - booked);
   });
 
   return seatMap;

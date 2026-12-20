@@ -23,6 +23,7 @@ type AllowedFolder = (typeof ALLOWED_FOLDERS)[number];
  * Blocks disguised executables, scripts, or malicious SVGs.
  */
 function validateMagicBytes(buffer: Uint8Array): { isValid: boolean; detectedExt: string; mime: string } {
+  // Minimum 12 bytes required to inspect JPEG, PNG, and WebP magic-byte headers
   if (buffer.length < 12) {
     return { isValid: false, detectedExt: "", mime: "" };
   }

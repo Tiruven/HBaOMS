@@ -52,19 +52,20 @@ export const FilterBar: React.FC<FilterBarProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName?.toUpperCase();
+    // Allow '/' to focus search quickly without hijacking typing inside form fields
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      const activeTag = target?.tagName?.toUpperCase();
       if (
-        tag === "INPUT" ||
-        tag === "TEXTAREA" ||
-        tag === "SELECT" ||
+        activeTag === "INPUT" ||
+        activeTag === "TEXTAREA" ||
+        activeTag === "SELECT" ||
         target?.isContentEditable
       ) {
         return;
       }
-      e.preventDefault();
+      event.preventDefault();
       inputRef.current?.focus();
     };
 
@@ -91,7 +92,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             ref={inputRef}
             placeholder={searchPlaceholder}
             value={searchValue}
-            onChange={(e) => onSearchChange(sanitizeSearchInput(e.target.value))}
+            onChange={(event) => onSearchChange(sanitizeSearchInput(event.target.value))}
             className="pl-9 pr-9 bg-white h-9 text-sm focus-visible:ring-gold-500"
             aria-label={searchPlaceholder}
           />

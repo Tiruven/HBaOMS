@@ -68,9 +68,9 @@ export async function executeStripeAndDbRefund({
         });
         stripeRefundId = stripeRefund.id;
       }
-    } catch (err: any) {
-      console.error("Stripe refund error:", err);
-      // Fallback for test/mock modes or logging
+    } catch (stripeError: any) {
+      console.error("Stripe refund error:", stripeError);
+      // Fallback identifier keeps DB refund audit consistent in sandbox/offline test runs
       stripeRefundId = `re_fallback_${Date.now()}`;
     }
   } else if (stripeSessionId) {
@@ -101,15 +101,16 @@ export async function executeStripeAndDbRefund({
     insertPayload.trip_trip_id = tripTripId;
   }
 
-  const { data: refundRow, error: refundErr } = await supabase
+  // Record a separate refund row so original positive payment receipts remain immutable for accounting
+  const { data: refundRow, error: refundInsertError } = await supabase
     .from("refund")
     .insert([insertPayload])
     .select("refund_id")
     .single();
 
-  if (refundErr) {
-    console.error("Database refund insertion error:", refundErr);
-    return { success: false, error: refundErr.message, stripeRefundId };
+  if (refundInsertError) {
+    console.error("Database refund insertion error:", refundInsertError);
+    return { success: false, error: refundInsertError.message, stripeRefundId };
   }
 
   return {

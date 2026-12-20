@@ -87,14 +87,14 @@ export async function POST(req: Request) {
 
     const now = nowInstant();
     const cleanDate = requestDateStr.includes("T") ? requestDateStr.split("T")[0] : requestDateStr;
-    const reqDateInstant = startOfMauritiusDay(cleanDate);
+    const requestDateInstant = startOfMauritiusDay(cleanDate);
 
     const payload: Record<string, any> = {
       room_room_id: roomId,
       mr_desc: description,
       priority,
       request_status: status,
-      request_date: reqDateInstant,
+      request_date: requestDateInstant,
       staff_staff_id: staff.staffId,
       created_by: staff.email,
       date_created: now,
@@ -102,23 +102,24 @@ export async function POST(req: Request) {
       date_updated: now,
     };
 
-    let { data: created, error: insertErr } = await supabase
+    let { data: created, error: insertError } = await supabase
       .from("maintenance_request")
       .insert([payload])
       .select()
       .single();
 
-    if (insertErr && insertErr.message?.includes("staff_staff_id")) {
+    if (insertError && insertError.message?.includes("staff_staff_id")) {
       delete payload.staff_staff_id;
       const retry = await supabase.from("maintenance_request").insert([payload]).select().single();
       created = retry.data;
-      insertErr = retry.error;
+      insertError = retry.error;
     }
 
-    if (insertErr) {
-      return NextResponse.json({ error: insertErr.message }, { status: 500 });
+    if (insertError) {
+      return NextResponse.json({ error: insertError.message }, { status: 500 });
     }
 
+    // Re-sync room availability: High/Urgent open tickets set room_status to Maintenance; Low/Medium do not
     const roomStatus = await syncRoomMaintenanceStatus(supabase, roomId, staff.email);
 
     return NextResponse.json({

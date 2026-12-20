@@ -51,36 +51,36 @@ export async function requireStaffRole(
     };
   }
 
-  const user = await currentUser();
-  const primaryEmail = user?.primaryEmailAddress?.emailAddress?.trim() || "";
+  const clerkUser = await currentUser();
+  const primaryEmail = clerkUser?.primaryEmailAddress?.emailAddress?.trim() || "";
 
   let staffRow: any = null;
 
-  // 1. Try matching by clerk_user_id first
-  const { data: byClerk, error: clerkErr } = await supabase
+  // Read live staff role from DB on every request so deactivations/demotions apply immediately
+  const { data: staffByClerkId, error: clerkLookupError } = await supabase
     .from("staff")
     .select("*")
     .eq("clerk_user_id", userId)
     .maybeSingle();
 
-  if (!clerkErr && byClerk) {
-    staffRow = byClerk;
+  if (!clerkLookupError && staffByClerkId) {
+    staffRow = staffByClerkId;
   } else if (primaryEmail) {
-    // 2. Fallback to email lookup
-    const { data: byEmail } = await supabase
+    // Fallback to case-insensitive email match for legacy pre-v7 staff rows
+    const { data: staffByEmail } = await supabase
       .from("staff")
       .select("*")
       .ilike("email", primaryEmail)
       .maybeSingle();
 
-    if (byEmail) {
-      staffRow = byEmail;
-      // Backfill clerk_user_id if column exists and is empty
-      if (!clerkErr && !byEmail.clerk_user_id) {
+    if (staffByEmail) {
+      staffRow = staffByEmail;
+      // Backfill clerk_user_id once so future requests match by immutable Clerk ID
+      if (!clerkLookupError && !staffByEmail.clerk_user_id) {
         await supabase
           .from("staff")
           .update({ clerk_user_id: userId })
-          .eq("staff_id", byEmail.staff_id);
+          .eq("staff_id", staffByEmail.staff_id);
       }
     }
   }

@@ -47,14 +47,14 @@ export async function GET(req: Request) {
     const { supabase } = authCheck;
 
     const [
-      paymentsRes,
-      refundsRes,
-      bookingsRes,
-      staysRes,
-      sbRes,
-      tbRes,
-      maintRes,
-      hkRes,
+      paymentsResult,
+      refundsResult,
+      bookingsResult,
+      staysResult,
+      serviceBookingsResult,
+      tripBookingsResult,
+      maintenanceResult,
+      housekeepingResult,
     ] = await Promise.all([
       supabase
         .from("payment")
@@ -106,38 +106,39 @@ export async function GET(req: Request) {
         .order("created_at", { ascending: false }),
     ]);
 
-    if (paymentsRes.error) console.warn("Reports payment query warning:", paymentsRes.error.message);
-    if (refundsRes.error) console.warn("Reports refund query warning:", refundsRes.error.message);
-    if (bookingsRes.error) console.warn("Reports booking query warning:", bookingsRes.error.message);
-    if (staysRes.error) console.warn("Reports stays query warning:", staysRes.error.message);
-    if (sbRes.error) console.warn("Reports service_booking query warning:", sbRes.error.message);
-    if (tbRes.error) console.warn("Reports trip_booking query warning:", tbRes.error.message);
-    if (maintRes.error) console.warn("Reports maintenance_request query warning:", maintRes.error.message);
-    if (hkRes.error) console.warn("Reports housekeeping_request query warning:", hkRes.error.message);
+    if (paymentsResult.error) console.warn("Reports payment query warning:", paymentsResult.error.message);
+    if (refundsResult.error) console.warn("Reports refund query warning:", refundsResult.error.message);
+    if (bookingsResult.error) console.warn("Reports booking query warning:", bookingsResult.error.message);
+    if (staysResult.error) console.warn("Reports stays query warning:", staysResult.error.message);
+    if (serviceBookingsResult.error) console.warn("Reports service_booking query warning:", serviceBookingsResult.error.message);
+    if (tripBookingsResult.error) console.warn("Reports trip_booking query warning:", tripBookingsResult.error.message);
+    if (maintenanceResult.error) console.warn("Reports maintenance_request query warning:", maintenanceResult.error.message);
+    if (housekeepingResult.error) console.warn("Reports housekeeping_request query warning:", housekeepingResult.error.message);
 
-    const payments = ((paymentsRes.data || []) as any[]).filter((p) =>
-      inRange(p.payment_date, from, to)
+    // Filter datasets by Mauritius calendar date range (from/to query params)
+    const payments = ((paymentsResult.data || []) as any[]).filter((payment) =>
+      inRange(payment.payment_date, from, to)
     );
-    const refunds = ((refundsRes.data || []) as any[]).filter((r) =>
-      inRange(r.refund_date, from, to)
+    const refunds = ((refundsResult.data || []) as any[]).filter((refund) =>
+      inRange(refund.refund_date, from, to)
     );
-    const bookings = ((bookingsRes.data || []) as any[]).filter((b) =>
-      inRange(b.booking_date, from, to)
+    const bookings = ((bookingsResult.data || []) as any[]).filter((booking) =>
+      inRange(booking.booking_date, from, to)
     );
-    const stays = ((staysRes.data || []) as any[]).filter((s) =>
-      inRange(s.check_in_date, from, to)
+    const stays = ((staysResult.data || []) as any[]).filter((stay) =>
+      inRange(stay.check_in_date, from, to)
     );
-    const serviceBookings = ((sbRes.data || []) as any[]).filter((sb) =>
-      inRange(sb.service_date, from, to)
+    const serviceBookings = ((serviceBookingsResult.data || []) as any[]).filter((serviceBooking) =>
+      inRange(serviceBooking.service_date, from, to)
     );
-    const tripBookings = ((tbRes.data || []) as any[]).filter((tb) =>
-      inRange(tb.trip?.trip_date, from, to)
+    const tripBookings = ((tripBookingsResult.data || []) as any[]).filter((tripBooking) =>
+      inRange(tripBooking.trip?.trip_date, from, to)
     );
-    const maintenance = ((maintRes.data || []) as any[]).filter((m) =>
-      inRange(m.request_date, from, to)
+    const maintenance = ((maintenanceResult.data || []) as any[]).filter((ticket) =>
+      inRange(ticket.request_date, from, to)
     );
-    const housekeeping = ((hkRes.data || []) as any[]).filter((h) =>
-      inRange(h.created_at, from, to)
+    const housekeeping = ((housekeepingResult.data || []) as any[]).filter((request) =>
+      inRange(request.created_at, from, to)
     );
 
     const grossRevenue = payments.reduce(

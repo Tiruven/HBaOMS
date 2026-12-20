@@ -90,14 +90,15 @@ export function computeRoomRefund(
     };
   }
 
-  const days = getDaysUntil(checkInDate);
+  const daysUntilCheckIn = getDaysUntil(checkInDate);
   let refundPercent = 0;
   let explanation = "";
 
-  if (days >= 7) {
+  // Room cancellation ladder: >= 7d (100%), 3-6d (50%), <= 2d (0%)
+  if (daysUntilCheckIn >= 7) {
     refundPercent = 100;
     explanation = "100% refund (cancelled 7 or more days prior to check-in).";
-  } else if (days >= 3) {
+  } else if (daysUntilCheckIn >= 3) {
     refundPercent = 50;
     explanation = "50% refund (cancelled between 3 and 6 days prior to check-in).";
   } else {
@@ -151,14 +152,15 @@ export function computeScheduledServiceRefund(
     };
   }
 
-  const hours = getHoursUntil(timeIn);
+  const hoursUntilStart = getHoursUntil(timeIn);
   let refundPercent = 0;
   let explanation = "";
 
-  if (hours >= 48) {
+  // Scheduled service ladder: >= 48h (100%), 24-47.9h (50%), < 24h (0%)
+  if (hoursUntilStart >= 48) {
     refundPercent = 100;
     explanation = "100% refund (cancelled 48+ hours before slot start).";
-  } else if (hours >= 24) {
+  } else if (hoursUntilStart >= 24) {
     refundPercent = 50;
     explanation = "50% refund (cancelled between 24 and 48 hours before slot start).";
   } else {
@@ -252,14 +254,15 @@ export function computeTripRefund(
     };
   }
 
-  const hours = getHoursUntil(departureTime);
+  const hoursUntilDeparture = getHoursUntil(departureTime);
   let refundPercent = 0;
   let explanation = "";
 
-  if (hours >= 48) {
+  // Trip cancellation ladder: >= 48h (100%), 24-47.9h (50%), < 24h (0%)
+  if (hoursUntilDeparture >= 48) {
     refundPercent = 100;
     explanation = "100% refund (cancelled 48+ hours before departure).";
-  } else if (hours >= 24) {
+  } else if (hoursUntilDeparture >= 24) {
     refundPercent = 50;
     explanation = "50% refund (cancelled between 24 and 48 hours before departure).";
   } else {
@@ -316,24 +319,24 @@ export function computeBookingCancellationPreview({
   items.push(computeRoomRefund(roomAmountPaid, checkInDate, isHotelInitiated));
 
   // 2. Service bookings calculation
-  for (const sb of serviceBookings) {
-    if (sb.sb_status === "Cancelled") continue;
-    if (sb.service_type === "on_demand" || !sb.time_in) {
-      items.push(computeOnDemandServiceRefund(sb.sb_id, sb.total_amount, sb.sb_status, isHotelInitiated));
+  for (const serviceBooking of serviceBookings) {
+    if (serviceBooking.sb_status === "Cancelled") continue;
+    if (serviceBooking.service_type === "on_demand" || !serviceBooking.time_in) {
+      items.push(computeOnDemandServiceRefund(serviceBooking.sb_id, serviceBooking.total_amount, serviceBooking.sb_status, isHotelInitiated));
     } else {
-      items.push(computeScheduledServiceRefund(sb.sb_id, sb.total_amount, sb.time_in, sb.sb_status, isHotelInitiated));
+      items.push(computeScheduledServiceRefund(serviceBooking.sb_id, serviceBooking.total_amount, serviceBooking.time_in, serviceBooking.sb_status, isHotelInitiated));
     }
   }
 
   // 3. Trip bookings calculation
-  for (const tb of tripBookings) {
-    if (tb.tb_status === "Cancelled") continue;
-    items.push(computeTripRefund(tb.trip_trip_id, tb.total_amount, tb.start_time || "", tb.tb_status || "Pending", isHotelInitiated));
+  for (const tripBooking of tripBookings) {
+    if (tripBooking.tb_status === "Cancelled") continue;
+    items.push(computeTripRefund(tripBooking.trip_trip_id, tripBooking.total_amount, tripBooking.start_time || "", tripBooking.tb_status || "Pending", isHotelInitiated));
   }
 
-  const totalPaid = items.reduce((acc, it) => acc + it.originalAmount, 0);
-  const totalRefundAmount = items.reduce((acc, it) => acc + it.refundAmount, 0);
-  const totalVatRefund = items.reduce((acc, it) => acc + it.vatAmount, 0);
+  const totalPaid = items.reduce((sum, item) => sum + item.originalAmount, 0);
+  const totalRefundAmount = items.reduce((sum, item) => sum + item.refundAmount, 0);
+  const totalVatRefund = items.reduce((sum, item) => sum + item.vatAmount, 0);
 
   return {
     totalPaid: Math.round(totalPaid * 100) / 100,

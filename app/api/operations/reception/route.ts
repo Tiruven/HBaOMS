@@ -212,7 +212,7 @@ export async function POST(req: Request) {
         );
       }
 
-      const { error: updErr } = await supabase
+      const { error: updateError } = await supabase
         .from("booking")
         .update({
           booking_status: "No Show",
@@ -221,8 +221,8 @@ export async function POST(req: Request) {
         })
         .eq("booking_id", bookingId);
 
-      if (updErr) {
-        return NextResponse.json({ error: updErr.message }, { status: 500 });
+      if (updateError) {
+        return NextResponse.json({ error: updateError.message }, { status: 500 });
       }
 
       return NextResponse.json({ success: true, message: `Booking #${bookingId} marked as No Show.` });

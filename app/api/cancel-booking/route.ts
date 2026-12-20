@@ -37,16 +37,16 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Missing bookingId" }, { status: 400 });
     }
 
-    const idNum = Number(bookingId);
+    const parsedBookingId = Number(bookingId);
 
     // 1. Fetch booking
-    const { data: booking, error: bErr } = await supabase
+    const { data: booking, error: bookingLookupError } = await supabase
       .from("booking")
       .select("*, customer(*)")
-      .eq("booking_id", idNum)
+      .eq("booking_id", parsedBookingId)
       .single();
 
-    if (bErr || !booking) {
+    if (bookingLookupError || !booking) {
       return NextResponse.json({ error: "Booking not found" }, { status: 404 });
     }
 
@@ -64,7 +64,7 @@ export async function POST(req: Request) {
 
     if (staffCheck.authorized) {
       verifiedActorEmail = staffCheck.staff.email;
-      // Receptionist can only trigger guest-requested cancellations under v5 policy
+      // Policy clamp: Receptionist can only trigger guest-requested cancellations (never hotel-initiated 100%)
       effectiveHotelInitiated =
         staffCheck.staff.role === "Admin" ? Boolean(isHotelInitiated) : false;
     } else {
@@ -95,7 +95,7 @@ export async function POST(req: Request) {
     const { data: stay } = await supabase
       .from("check_in_out")
       .select("*")
-      .eq("booking_booking_id", idNum)
+      .eq("booking_booking_id", parsedBookingId)
       .maybeSingle();
 
     const checkInDate = stay?.check_in_date || booking.booking_date;
@@ -104,20 +104,20 @@ export async function POST(req: Request) {
     const { data: payments } = await supabase
       .from("payment")
       .select("*")
-      .eq("booking_booking_id", idNum);
+      .eq("booking_booking_id", parsedBookingId);
 
     // 4. Fetch non-cancelled services
     const { data: serviceBookings } = await supabase
       .from("service_booking")
       .select("*, service(*)")
-      .eq("booking_booking_id", idNum)
+      .eq("booking_booking_id", parsedBookingId)
       .neq("sb_status", "Cancelled");
 
     // 5. Fetch non-cancelled trip bookings
     const { data: tripBookings } = await supabase
       .from("trip_booking")
       .select("*, trip(*, tour(*))")
-      .eq("booking_booking_id", idNum);
+      .eq("booking_booking_id", parsedBookingId);
 
     const activeTripBookings = (tripBookings || []).filter(
       (tb) => tb.tb_status !== "Cancelled"
@@ -135,7 +135,7 @@ export async function POST(req: Request) {
     const roomCalc = computeRoomRefund(roomPaid, checkInDate, effectiveHotelInitiated);
     items.push({
       ...roomCalc,
-      name: `Room Reservation (Booking #${idNum})`,
+      name: `Room Reservation (Booking #${parsedBookingId})`,
       paymentId: mainPayment?.payment_id || mainPayment?.pay_id,
       stripeSessionId: mainPayment?.stripe_session_id || booking.stripe_session_id,
     });
@@ -184,7 +184,7 @@ export async function POST(req: Request) {
     if (previewOnly) {
       return NextResponse.json({
         preview: true,
-        bookingId: idNum,
+        bookingId: parsedBookingId,
         totalPaid,
         totalRefundAmount,
         totalVatRefund,
@@ -201,7 +201,7 @@ export async function POST(req: Request) {
         await executeStripeAndDbRefund({
           supabase,
           paymentId: item.paymentId,
-          bookingId: idNum,
+          bookingId: parsedBookingId,
           stripeSessionId: item.stripeSessionId,
           refundAmountMur: item.refundAmount,
           reason: `${item.name}: ${item.explanation}`,
@@ -225,7 +225,7 @@ export async function POST(req: Request) {
         updated_by_: emailToUse,
         date_updated: now,
       })
-      .eq("booking_id", idNum);
+      .eq("booking_id", parsedBookingId);
 
     if (updateErr) {
       console.error("Booking cancellation status update error:", updateErr);
@@ -243,7 +243,7 @@ export async function POST(req: Request) {
           updated_by_: emailToUse,
           date_updated: now,
         })
-        .eq("booking_booking_id", idNum)
+        .eq("booking_booking_id", parsedBookingId)
         .neq("sb_status", "Cancelled");
     }
 
@@ -258,7 +258,7 @@ export async function POST(req: Request) {
           updated_by_: emailToUse,
           date_updated: now,
         })
-        .eq("booking_booking_id", idNum)
+        .eq("booking_booking_id", parsedBookingId)
         .neq("tb_status", "Cancelled");
     }
 
@@ -269,7 +269,7 @@ export async function POST(req: Request) {
         .insert([
           {
             customer_cust_id: booking.customer_cust_id,
-            booking_booking_id: idNum,
+            booking_booking_id: parsedBookingId,
             notif_type: "Cancellation",
             notif_status: "Pending",
             sent_date: now,
@@ -286,7 +286,7 @@ export async function POST(req: Request) {
       if (customerEmail && notifRow) {
         const { subject, html } = buildCancellationHtml({
           guestName,
-          bookingId: idNum,
+          bookingId: parsedBookingId,
           roomTypeName: stay?.room?.room_type?.type || "Reserved Accommodation",
           refundAmount: totalRefundAmount,
           reason,
@@ -311,7 +311,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       success: true,
-      bookingId: idNum,
+      bookingId: parsedBookingId,
       totalPaid,
       totalRefundAmount,
       totalVatRefund,

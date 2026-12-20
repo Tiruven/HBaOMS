@@ -81,9 +81,9 @@ export async function runAutoCheckout(): Promise<AutoCheckoutResult> {
       const wasCheckedIn = Boolean(stay.actual_check_in || stay.status === "Checked In");
 
       // 1. Update check_in_out record with Auto Checked Out status
-      // Note: check_in_out table does not have updated_by_ or date_updated columns
+      // check_in_out intentionally omits audit columns (updated_by_, date_updated)
       let updateError: any = null;
-      const { error: fullUpdateErr } = await supabase
+      const { error: stayUpdateError } = await supabase
         .from("check_in_out")
         .update({
           status: "Auto Checked Out",
@@ -92,19 +92,19 @@ export async function runAutoCheckout(): Promise<AutoCheckoutResult> {
         .eq("room_room_id", stay.room_room_id)
         .eq("booking_booking_id", stay.booking_booking_id);
 
-      if (fullUpdateErr) {
-        // Fallback if actual_check_out column is not yet present in schema cache
-        if (fullUpdateErr.message?.includes("actual_check_out")) {
-          const { error: fallbackErr } = await supabase
+      if (stayUpdateError) {
+        // Fallback if actual_check_out column is absent in an older schema cache
+        if (stayUpdateError.message?.includes("actual_check_out")) {
+          const { error: fallbackUpdateError } = await supabase
             .from("check_in_out")
             .update({
               status: "Auto Checked Out",
             })
             .eq("room_room_id", stay.room_room_id)
             .eq("booking_booking_id", stay.booking_booking_id);
-          updateError = fallbackErr;
+          updateError = fallbackUpdateError;
         } else {
-          updateError = fullUpdateErr;
+          updateError = stayUpdateError;
         }
       }
 
@@ -116,15 +116,15 @@ export async function runAutoCheckout(): Promise<AutoCheckoutResult> {
       // 2. Queue notification record for tracking / future email/SMS dispatch
       try {
         if (stay.booking?.customer_cust_id) {
-          // Check if notification already exists to avoid duplicates
-          const { data: existingNotifs } = await supabase
+          // Deduplicate auto-checkout notification per booking
+          const { data: existingNotifications } = await supabase
             .from("notification")
             .select("notif_id")
             .eq("booking_booking_id", stay.booking_booking_id)
             .eq("notif_type", "Check-in Reminder")
             .limit(1);
 
-          if (!existingNotifs || existingNotifs.length === 0) {
+          if (!existingNotifications || existingNotifications.length === 0) {
             await supabase.from("notification").insert([
               {
                 sent_date: nowIso,

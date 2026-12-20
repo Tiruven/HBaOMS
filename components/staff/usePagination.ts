@@ -61,12 +61,14 @@ export function usePagination<T>(
 
   const totalItems = items.length;
   const pageCount = Math.max(1, Math.ceil(totalItems / pageSizeState));
+  // Clamp page index so deleting or filtering rows never leaves the table on an empty out-of-range page
   const clampedPage = Math.min(Math.max(1, pageState), pageCount);
 
   const writeUrlParams = useCallback(
     (nextPage: number, nextSize: AllowedPageSize) => {
       if (!syncToUrl) return;
       const params = new URLSearchParams(searchParams.toString());
+      // Omit default values from URL to keep links clean
       if (nextPage <= 1) {
         params.delete(pageParam);
       } else {

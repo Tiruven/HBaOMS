@@ -139,14 +139,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Invalid staff role selected." }, { status: 400 });
     }
 
-    // 1. Fetch customer record
-    const { data: customer, error: custErr } = await supabase
+    // Fetch customer record before promoting to staff
+    const { data: customer, error: customerLookupError } = await supabase
       .from("customer")
       .select("*")
       .eq("cust_id", custId)
       .maybeSingle();
 
-    if (custErr || !customer) {
+    if (customerLookupError || !customer) {
       return NextResponse.json({ error: "Selected customer account not found." }, { status: 404 });
     }
 
@@ -353,13 +353,14 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "Invalid is_active value." }, { status: 400 });
     }
 
-    const { data: targetStaff, error: findErr } = await supabase
+    // Soft-lookup target staff member before checking self-lockout and last-Admin guards
+    const { data: targetStaff, error: staffLookupError } = await supabase
       .from("staff")
       .select("*")
       .eq("staff_id", staffId)
       .maybeSingle();
 
-    if (findErr || !targetStaff) {
+    if (staffLookupError || !targetStaff) {
       return NextResponse.json({ error: "Staff member not found." }, { status: 404 });
     }
 

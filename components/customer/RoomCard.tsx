@@ -83,12 +83,13 @@ export const RoomCard: React.FC<RoomCardProps> = ({
                 Amenities Included
               </span>
               <div className="flex flex-wrap gap-1.5">
-                {room.room_feature.slice(0, 3).map((f, i) => (
+                {/* Show at most 3 amenity pills on the card to preserve uniform grid height */}
+                {room.room_feature.slice(0, 3).map((roomFeature, index) => (
                   <span
-                    key={i}
+                    key={index}
                     className="text-[10px] bg-[#F4EFE6] text-[#8B6327] font-medium px-2 py-0.5 rounded-full flex items-center gap-1"
                   >
-                    <Sparkles className="h-2.5 w-2.5" /> {f.feature?.room_features}
+                    <Sparkles className="h-2.5 w-2.5" /> {roomFeature.feature?.room_features}
                   </span>
                 ))}
                 {room.room_feature.length > 3 && (

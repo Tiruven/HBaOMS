@@ -74,17 +74,17 @@ export interface RoomReadinessResult {
 
 export function getRoomReadiness(input: RoomReadinessInput): RoomReadinessResult {
   const cleaningMinutes = Math.max(1, Number(input.cleaningMinutes) || 45);
-  const openHK = input.openHousekeepingRequests.filter(
-    (r) => r.status === "Pending" || r.status === "In Progress"
+  const openHousekeeping = input.openHousekeepingRequests.filter(
+    (request) => request.status === "Pending" || request.status === "In Progress"
   );
-  const openMaint = input.openMaintenanceTickets.filter(
-    (t) => t.status === "Pending" || t.status === "In Progress" || t.status === "Open"
+  const openMaintenance = input.openMaintenanceTickets.filter(
+    (ticket) => ticket.status === "Pending" || ticket.status === "In Progress" || ticket.status === "Open"
   );
-  const openHighUrgent = openMaint.filter(
-    (t) => t.priority === "High" || t.priority === "Urgent"
+  const openHighUrgent = openMaintenance.filter(
+    (ticket) => ticket.priority === "High" || ticket.priority === "Urgent"
   );
-  const hasLowMedMaintenance = openMaint.some(
-    (t) => t.priority === "Low" || t.priority === "Medium"
+  const hasLowMedMaintenance = openMaintenance.some(
+    (ticket) => ticket.priority === "Low" || ticket.priority === "Medium"
   );
 
   const maintenanceBlocked =
@@ -112,26 +112,27 @@ export function getRoomReadiness(input: RoomReadinessInput): RoomReadinessResult
     if (!Number.isNaN(startMs)) {
       const readyMs = startMs + cleaningMinutes * 60_000;
       expectedReadyAt = new Date(readyMs).toISOString();
-      const diffMs = readyMs - input.now.getTime();
-      if (diffMs > 0) {
+      const remainingMs = readyMs - input.now.getTime();
+      if (remainingMs > 0) {
         timerActive = true;
-        remainingMinutes = Math.ceil(diffMs / 60_000);
+        remainingMinutes = Math.ceil(remainingMs / 60_000);
       }
     }
   }
 
-  const hasOpenHK = openHK.length > 0;
-  const cleaningActive = !isOccupied && (timerActive || hasOpenHK);
+  const hasOpenHousekeeping = openHousekeeping.length > 0;
+  const cleaningActive = !isOccupied && (timerActive || hasOpenHousekeeping);
 
   let cleaningReason: RoomReadinessResult["cleaningReason"] = "NONE";
-  if (timerActive && hasOpenHK) {
+  if (timerActive && hasOpenHousekeeping) {
     cleaningReason = "TIMER_AND_REQUEST";
   } else if (timerActive) {
     cleaningReason = "TIMER";
-  } else if (hasOpenHK) {
+  } else if (hasOpenHousekeeping) {
     cleaningReason = "REQUEST";
   }
 
+  // Status precedence: Maintenance > Occupied > Cleaning > Available
   let derivedStatus: DerivedRoomStatus = "Available";
   if (maintenanceBlocked) {
     derivedStatus = "Maintenance";
@@ -146,7 +147,7 @@ export function getRoomReadiness(input: RoomReadinessInput): RoomReadinessResult
     housekeepingStatus = "Unavailable";
   } else if (isOccupied) {
     housekeepingStatus = "Occupied";
-  } else if (hasOpenHK) {
+  } else if (hasOpenHousekeeping) {
     housekeepingStatus = "Held by Request";
   } else if (timerActive) {
     housekeepingStatus = "Cleaning";
@@ -176,10 +177,10 @@ export function getRoomReadiness(input: RoomReadinessInput): RoomReadinessResult
     timerStartedAt: timerActive ? timerStartedAt : null,
     expectedReadyAt: timerActive ? expectedReadyAt : null,
     remainingMinutes,
-    openHousekeepingCount: openHK.length,
-    openHousekeepingRequests: openHK,
+    openHousekeepingCount: openHousekeeping.length,
+    openHousekeepingRequests: openHousekeeping,
     openHighUrgentMaintenanceCount: openHighUrgent.length,
-    openMaintenanceTickets: openMaint,
+    openMaintenanceTickets: openMaintenance,
   };
 }
 
