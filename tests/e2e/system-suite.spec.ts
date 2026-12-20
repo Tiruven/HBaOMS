@@ -7,6 +7,7 @@ import path from "path";
 import { test, expect, Page } from "@playwright/test";
 import { seedE2EFixtures, cleanupE2EFixtures, type E2EFixtures } from "./db-helper";
 import { loginViaClerk } from "./clerk-helper";
+import { waitForPageDataReady } from "./page-ready";
 
 interface JsonTestCase {
   tcId: string;
@@ -44,14 +45,14 @@ function addDaysStr(days: number): string {
   return new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
 }
 
-async function waitForPageReady(page: Page) {
-  await page.waitForLoadState("domcontentloaded");
-  await page.waitForTimeout(1500);
+async function waitForPageReady(page: Page, expectSelector?: string) {
+  await waitForPageDataReady(page, { expectSelector });
 }
 
 test.describe("HBaOMS 28-Case System E2E Suite", () => {
   test.beforeAll(async () => {
-    fs.mkdirSync(path.resolve(process.cwd(), "docs/testing/screenshots"), { recursive: true });
+    const targetDir = process.env.E2E_SCREENSHOT_DIR || "docs/testing/screenshots";
+    fs.mkdirSync(path.resolve(process.cwd(), targetDir), { recursive: true });
     fixtures = await seedE2EFixtures();
   });
 
@@ -61,6 +62,7 @@ test.describe("HBaOMS 28-Case System E2E Suite", () => {
 
   for (const tc of SYSTEM_CASES) {
     test(`[${tc.tcId}] ${tc.module} (${tc.role})`, async ({ browser }) => {
+      if (tc.tcId === "TC-001") test.setTimeout(120000);
       const storageState = tc.tcId === "TC-001" || tc.tcId === "TC-039" ? undefined : getStorageStatePath(tc.accountKey);
       const context = await browser.newContext(
         storageState ? { storageState, viewport: { width: 1440, height: 900 } } : { viewport: { width: 1440, height: 900 } }
@@ -380,8 +382,12 @@ test.describe("HBaOMS 28-Case System E2E Suite", () => {
             throw new Error(`Unhandled System TC: ${tc.tcId}`);
         }
       } finally {
+        await waitForPageDataReady(page);
+        const shotDest = process.env.E2E_SCREENSHOT_DIR
+          ? path.resolve(process.cwd(), process.env.E2E_SCREENSHOT_DIR, path.basename(tc.screenshotPath))
+          : path.resolve(process.cwd(), tc.screenshotPath);
         await page.screenshot({
-          path: path.resolve(process.cwd(), tc.screenshotPath),
+          path: shotDest,
           fullPage: true,
         });
         await context.close();

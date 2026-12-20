@@ -22,7 +22,7 @@ export default defineConfig({
   webServer: {
     command: "npm run start",
     url: "http://localhost:3000",
-    reuseExistingServer: true,
+    reuseExistingServer: false,
     timeout: 120000,
   },
   projects: [
@@ -38,6 +38,11 @@ export default defineConfig({
     {
       name: "coverage",
       testMatch: /coverage-screenshots\.spec\.ts/,
+    },
+    {
+      name: "full-system",
+      dependencies: ["setup"],
+      testMatch: /full-system-audit\.spec\.ts/,
     },
   ],
 });
