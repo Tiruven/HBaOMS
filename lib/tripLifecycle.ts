@@ -6,6 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { nowInstant, parseToInstant, endOfMauritiusDay, instantToMauritiusParts } from "@/lib/time";
 
 export const OPEN_TRIP_STATUSES = ["Scheduled", "Pending", "In Progress", "Ongoing"] as const;
+export const SYSTEM_AUTO_CLOSE_ACTOR = "SYSTEM_AUTO_CLOSE";
 
 export interface TripLifecycleRecord {
   trip_id: number;
@@ -14,6 +15,26 @@ export interface TripLifecycleRecord {
   start_time: string;
   return_time?: string | null;
   trip_status: string;
+  updated_by_?: string | null;
+}
+
+// Returns true when a trip was automatically closed by the system (DB stores Completed + SYSTEM_AUTO_CLOSE).
+export function isTripAutoClosed(
+  trip?: { trip_status?: string | null; updated_by_?: string | null } | null
+): boolean {
+  return Boolean(
+    trip &&
+      trip.trip_status === "Completed" &&
+      trip.updated_by_ === SYSTEM_AUTO_CLOSE_ACTOR
+  );
+}
+
+// Returns "Auto Closed" for system-closed departures, otherwise the raw trip status.
+export function getTripDisplayStatus(
+  trip?: { trip_status?: string | null; updated_by_?: string | null } | null
+): string {
+  if (isTripAutoClosed(trip)) return "Auto Closed";
+  return trip?.trip_status || "Pending";
 }
 
 export interface AutoCloseTripsResult {
@@ -96,7 +117,7 @@ export async function runAutoCloseTrips(
         .from("trip")
         .update({
           trip_status: "Completed",
-          updated_by_: "SYSTEM_AUTO_CLOSE",
+          updated_by_: SYSTEM_AUTO_CLOSE_ACTOR,
           date_updated: nowIso,
         })
         .eq("trip_id", trip.trip_id);

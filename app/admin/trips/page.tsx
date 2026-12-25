@@ -6,7 +6,7 @@ import { useUser } from "@clerk/nextjs";
 import { supabase } from "@/lib/supabaseClient";
 import { Trip, Tour } from "@/lib/types";
 import { formatDate, formatCurrency } from "@/lib/utils";
-import { findOverlappingTripForTour } from "@/lib/tripLifecycle";
+import { findOverlappingTripForTour, isTripAutoClosed, getTripDisplayStatus } from "@/lib/tripLifecycle";
 import {
   nowInstant,
   mauritiusToday,
@@ -51,6 +51,7 @@ import {
   RefreshCcw,
   Loader2,
   Layers,
+  Bot,
 } from "lucide-react";
 
 const WEEKDAYS = [
@@ -115,7 +116,7 @@ export default function TripsPage() {
             type: "success",
             text:
               data.count > 0
-                ? `Auto-closed ${data.count} past trip departure(s) to Completed.`
+                ? `Auto-closed ${data.count} past trip departure(s) (marked Auto Closed).`
                 : "No overdue scheduled trips needed closing.",
           });
         } else {
@@ -473,9 +474,11 @@ export default function TripsPage() {
   const filtered = trips.filter((t) => {
     const search = searchTerm.toLowerCase();
     const tourName = (t.tour?.tour_name || "").toLowerCase();
+    const displayStatus = getTripDisplayStatus(t).toLowerCase();
     return (
       String(t.trip_id).includes(search) ||
       tourName.includes(search) ||
+      displayStatus.includes(search) ||
       (t.trip_status && t.trip_status.toLowerCase().includes(search))
     );
   });
@@ -485,7 +488,15 @@ export default function TripsPage() {
     resetKey: searchTerm,
   });
 
-  const getStatusBadge = (status: string) => {
+  const getStatusBadge = (trip: Trip) => {
+    if (isTripAutoClosed(trip)) {
+      return (
+        <Badge className="bg-purple-100 text-purple-800 border border-purple-300 gap-1 font-semibold">
+          <Bot className="h-3 w-3 text-purple-600" /> Auto Closed
+        </Badge>
+      );
+    }
+    const status = trip.trip_status;
     switch (status) {
       case "Pending":
       case "Scheduled":
@@ -587,8 +598,13 @@ export default function TripsPage() {
                         {formatTimeDisplay(t.start_time)} to {formatTimeDisplay(t.return_time)}
                       </td>
                       <td className="px-4 py-3 text-xs font-medium text-slate-700">{t.capacity || 20} seats</td>
-                      <td className="px-4 py-3">{getStatusBadge(t.trip_status)}</td>
+                      <td className="px-4 py-3">{getStatusBadge(t)}</td>
                       <td className="px-4 py-3 text-right space-x-1">
+                        {isTripAutoClosed(t) && (
+                          <span className="text-xs text-purple-600 font-semibold mr-2 inline-flex items-center gap-1">
+                            <Bot className="h-3 w-3" /> Auto Handled
+                          </span>
+                        )}
                         <Button variant="ghost" size="sm" onClick={() => handleOpenEdit(t)} title="Edit Departure">
                           <Edit className="h-4 w-4 text-slate-600" />
                         </Button>
@@ -616,8 +632,14 @@ export default function TripsPage() {
               <div key={t.trip_id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2">
                 <div className="flex justify-between items-center">
                   <span className="font-mono font-bold text-xs text-[#A37836]">Trip #{t.trip_id}</span>
-                  {getStatusBadge(t.trip_status)}
+                  {getStatusBadge(t)}
                 </div>
+                {isTripAutoClosed(t) && (
+                  <div className="bg-purple-50 border border-purple-200 text-purple-900 rounded-lg px-2.5 py-1.5 text-[11px] flex items-center gap-1.5">
+                    <Bot className="h-3.5 w-3.5 text-purple-600 shrink-0" />
+                    <span>System Notice: Auto-closed after scheduled return time.</span>
+                  </div>
+                )}
                 <div className="font-bold text-navy-900">{t.tour?.tour_name}</div>
                 <div className="text-xs text-slate-600">
                   <div><strong>Date:</strong> {formatDate(t.trip_date)}</div>

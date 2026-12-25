@@ -79,6 +79,7 @@ const STATUS_MAP: Record<string, StatusStyleConfig> = {
   cancelled: { label: "Cancelled", icon: "XCircle", ...SLATE_STYLE },
   "checked out": { label: "Checked Out", icon: "LogOut", ...SLATE_STYLE },
   "auto checked out": { label: "Auto Checked Out", icon: "Bot", ...PURPLE_STYLE },
+  "auto closed": { label: "Auto Closed", icon: "Bot", ...PURPLE_STYLE },
   "no show": { label: "No Show", icon: "UserX", ...PURPLE_STYLE },
   "checked in": { label: "Checked In", icon: "UserCheck", ...BLUE_STYLE },
   occupied: { label: "Occupied", icon: "UserCheck", ...BLUE_STYLE },

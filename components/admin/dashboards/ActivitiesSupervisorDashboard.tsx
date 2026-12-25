@@ -33,11 +33,17 @@ import {
   instantToMauritiusParts,
 } from "@/lib/time";
 import { Compass, Users, Clock, AlertCircle, Calendar as CalendarIcon } from "lucide-react";
+import { isTripAutoClosed } from "@/lib/tripLifecycle";
 
 function normalizeTripStatus(raw?: string | null): string {
   if (raw === "Scheduled") return "Pending";
   if (raw === "Ongoing") return "In Progress";
   return raw || "Pending";
+}
+
+function getDisplayTripStatus(trip: any): string {
+  if (trip?.isAutoClosed || isTripAutoClosed(trip)) return "Auto Closed";
+  return normalizeTripStatus(trip?.trip_status);
 }
 
 function statusToDotTone(status: string): CalendarDotTone {
@@ -48,6 +54,8 @@ function statusToDotTone(status: string): CalendarDotTone {
       return "blue";
     case "Completed":
       return "emerald";
+    case "Auto Closed":
+      return "purple";
     case "Cancelled":
       return "slate";
     default:
@@ -160,7 +168,7 @@ export const ActivitiesSupervisorDashboard: React.FC = () => {
     for (const m of manifests) {
       if (!m.trip_date) continue;
       const dStr = instantToMauritiusParts(m.trip_date).dateStr;
-      const tone = statusToDotTone(normalizeTripStatus(m.trip_status));
+      const tone = statusToDotTone(getDisplayTripStatus(m));
       if (!markers[dStr]) {
         markers[dStr] = { count: 1, dots: [tone] };
       } else {
@@ -197,7 +205,7 @@ export const ActivitiesSupervisorDashboard: React.FC = () => {
             timeLabel: instantToMauritiusParts(t.start_time).timeStr,
             title: `Trip #${t.trip_id}: ${t.tour?.tour_name || "Island Excursion"}`,
             subtitle: `Returns ${instantToMauritiusParts(t.return_time).timeStr} | ${t.totalPassengers || 0} / ${cap} seats (${t.totalAdults || 0}A, ${t.totalChildren || 0}C)`,
-            status: normalizeTripStatus(t.trip_status),
+            status: getDisplayTripStatus(t),
           };
         }),
     [todaysTrips]
@@ -303,6 +311,7 @@ export const ActivitiesSupervisorDashboard: React.FC = () => {
             { label: "Pending", colorClass: "bg-amber-500" },
             { label: "In Progress", colorClass: "bg-blue-600" },
             { label: "Completed", colorClass: "bg-emerald-500" },
+            { label: "Auto Closed", colorClass: "bg-purple-600" },
             { label: "Cancelled", colorClass: "bg-slate-400" },
           ]}
           detailContent={
@@ -316,6 +325,7 @@ export const ActivitiesSupervisorDashboard: React.FC = () => {
               <div className="space-y-3">
                 {selectedDayTrips.map((trip) => {
                   const st = normalizeTripStatus(trip.trip_status);
+                  const displaySt = getDisplayTripStatus(trip);
                   const cap = Number(trip.capacity) || 20;
                   const total = Number(trip.totalPassengers || 0);
                   const pct = cap > 0 ? Math.min(100, Math.round((total / cap) * 100)) : 0;
@@ -331,7 +341,7 @@ export const ActivitiesSupervisorDashboard: React.FC = () => {
                             <span className="font-bold text-sm text-navy-900">
                               Trip #{trip.trip_id} - {trip.tour?.tour_name || "Excursion"}
                             </span>
-                            <StatusBadge status={st} />
+                            <StatusBadge status={displaySt} />
                           </div>
                           <div className="text-xs text-slate-500 mt-0.5">
                             {instantToMauritiusParts(trip.start_time).timeStr} to{" "}

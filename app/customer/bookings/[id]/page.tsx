@@ -8,7 +8,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { Booking, CheckInOut, Payment, ServiceBooking, TripBooking, PricingRule, Refund } from "@/lib/types";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { formatMauritius } from "@/lib/timeUtils";
-import { canBookAddonsForStay } from "@/lib/tripLifecycle";
+import { canBookAddonsForStay, isTripAutoClosed } from "@/lib/tripLifecycle";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -36,6 +36,7 @@ import {
   Calendar,
   Compass,
   ConciergeBell,
+  Bot,
 } from "lucide-react";
 
 export default function CustomerBookingDetailPage() {
@@ -635,6 +636,16 @@ export default function CustomerBookingDetailPage() {
                           >
                             {booking.booking_status === "Cancelled" ? "Cancelled" : (t.tb_status || "Pending")}
                           </Badge>
+                          {!isCancelled && isTripAutoClosed(t.trip) && (
+                            <div className="mt-1 space-y-0.5">
+                              <Badge className="bg-purple-100 text-purple-800 border border-purple-300 gap-1 text-[10px] font-semibold">
+                                <Bot className="h-3 w-3 text-purple-600" /> Auto Closed
+                              </Badge>
+                              <div className="text-[9px] text-purple-700">
+                                System auto-closed after return time
+                              </div>
+                            </div>
+                          )}
                           {isCancelled && t.cancelled_at && (
                             <div className="text-[9px] text-slate-400 mt-0.5">
                               Cancelled {formatDate(t.cancelled_at)}

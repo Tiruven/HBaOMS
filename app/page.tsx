@@ -738,17 +738,31 @@ export default function LandingPage() {
 
                   {/* Price + CTA */}
                   <div className="p-6 pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-col sm:flex-row sm:items-baseline gap-0.5 sm:gap-1.5">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-baseline gap-1.5">
                         <span className="text-lg sm:text-xl font-extrabold text-[#1A202C] tracking-tight whitespace-nowrap">
                           {formatCurrency(effectivePrice)}
                         </span>
+                        {activeRule && activeRule.rate_override !== 0 && (
+                          <span className="text-xs text-slate-400 line-through font-medium whitespace-nowrap">
+                            {formatCurrency(room.room_type?.price || 5000)}
+                          </span>
+                        )}
                         <span className="text-xs text-slate-500 font-medium whitespace-nowrap">/ night</span>
                       </div>
-                      {activeRule && (
-                        <span className="text-[10px] text-amber-700 font-medium block">
-                          {activeRule.reason}
-                        </span>
+                      {activeRule && activeRule.rate_override !== 0 && (
+                        <Badge
+                          className={`text-[10px] py-0 px-1.5 ${
+                            activeRule.rate_override > 0
+                              ? "bg-amber-100 text-amber-800 border-amber-200"
+                              : "bg-emerald-100 text-emerald-800 border-emerald-200"
+                          }`}
+                        >
+                          {activeRule.rate_override > 0
+                            ? `+${activeRule.rate_override}%`
+                            : `${activeRule.rate_override}%`}{" "}
+                          {activeRule.reason ? `(${activeRule.reason})` : ""}
+                        </Badge>
                       )}
                     </div>
                     <Button

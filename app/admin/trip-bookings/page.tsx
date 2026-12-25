@@ -28,10 +28,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Compass, Users, RefreshCw, ArrowUpDown, Calendar as CalendarIcon, List, Printer, Download } from "lucide-react";
+import { Compass, Users, RefreshCw, ArrowUpDown, Calendar as CalendarIcon, List, Printer, Download, Bot } from "lucide-react";
 import { downloadCsv } from "@/lib/csvExport";
+import { isTripAutoClosed } from "@/lib/tripLifecycle";
 
-const TRIP_STATUS_FILTERS = ["All", "Pending", "In Progress", "Completed", "Cancelled"];
+const TRIP_STATUS_FILTERS = ["All", "Pending", "In Progress", "Completed", "Auto Closed", "Cancelled"];
 
 function statusToDotTone(status: string): CalendarDotTone {
   switch (status) {
@@ -41,6 +42,8 @@ function statusToDotTone(status: string): CalendarDotTone {
       return "blue";
     case "Completed":
       return "emerald";
+    case "Auto Closed":
+      return "purple";
     case "Cancelled":
       return "slate";
     default:
@@ -132,6 +135,9 @@ export default function TripBookingsManifestPage() {
 
   const dateValidation = validateDateRange(dateFrom, dateTo);
 
+  const getDisplayTripStatus = (trip: any) =>
+    trip?.isAutoClosed || isTripAutoClosed(trip) ? "Auto Closed" : normalizeTripStatus(trip.trip_status);
+
   const filteredManifests = manifests
     .filter((trip) => {
       const tripDateStr = trip.trip_date ? instantToMauritiusParts(trip.trip_date).dateStr : "";
@@ -142,7 +148,7 @@ export default function TripBookingsManifestPage() {
         if (dateFrom && tripDateStr < dateFrom) return false;
         if (dateTo && tripDateStr > dateTo) return false;
       }
-      if (statusFilter !== "All" && normalizeTripStatus(trip.trip_status) !== statusFilter) {
+      if (statusFilter !== "All" && getDisplayTripStatus(trip) !== statusFilter) {
         return false;
       }
 
@@ -193,7 +199,7 @@ export default function TripBookingsManifestPage() {
   for (const trip of manifests) {
     if (!trip.trip_date) continue;
     const dStr = instantToMauritiusParts(trip.trip_date).dateStr;
-    const tone = statusToDotTone(normalizeTripStatus(trip.trip_status));
+    const tone = statusToDotTone(getDisplayTripStatus(trip));
     if (!dayMarkers[dStr]) {
       dayMarkers[dStr] = { count: 1, dots: [tone] };
     } else {
@@ -275,7 +281,7 @@ export default function TripBookingsManifestPage() {
                     tourName: trip.tour?.tour_name || "",
                     startTime: trip.start_time || "",
                     returnTime: trip.return_time || "",
-                    tripStatus: trip.trip_status || "",
+                    tripStatus: getDisplayTripStatus(trip),
                     bookingId: "",
                     guestName: "No passengers booked",
                     adults: 0,
@@ -291,7 +297,7 @@ export default function TripBookingsManifestPage() {
                       tourName: trip.tour?.tour_name || "",
                       startTime: trip.start_time || "",
                       returnTime: trip.return_time || "",
-                      tripStatus: trip.trip_status || "",
+                      tripStatus: getDisplayTripStatus(trip),
                       bookingId: tb.booking_booking_id,
                       guestName: cust ? `${cust.cust_fname || ""} ${cust.cust_lname || ""}`.trim() : "",
                       adults: tb.num_adult ?? 0,
@@ -342,6 +348,7 @@ export default function TripBookingsManifestPage() {
               { label: "Pending", colorClass: "bg-amber-500" },
               { label: "In Progress", colorClass: "bg-blue-600" },
               { label: "Completed", colorClass: "bg-emerald-500" },
+              { label: "Auto Closed", colorClass: "bg-purple-600" },
               { label: "Cancelled", colorClass: "bg-slate-400" },
             ]}
             detailContent={
@@ -354,7 +361,7 @@ export default function TripBookingsManifestPage() {
               ) : (
                 <div className="space-y-2.5 text-xs">
                   {selectedDayManifests.map((trip) => {
-                    const st = normalizeTripStatus(trip.trip_status);
+                    const st = getDisplayTripStatus(trip);
                     const cap = Number(trip.capacity) || 20;
                     return (
                       <div
@@ -393,7 +400,7 @@ export default function TripBookingsManifestPage() {
             count:
               st === "All"
                 ? manifests.length
-                : manifests.filter((t) => normalizeTripStatus(t.trip_status) === st).length,
+                : manifests.filter((t) => getDisplayTripStatus(t) === st).length,
           }))}
           statusValue={statusFilter}
           onStatusChange={setStatusFilter}
@@ -477,6 +484,8 @@ export default function TripBookingsManifestPage() {
         <div className="space-y-6">
           {manifestsToRender.map((trip) => {
             const normalizedTripStatus = normalizeTripStatus(trip.trip_status);
+            const displayTripStatus = getDisplayTripStatus(trip);
+            const autoClosed = Boolean(trip.isAutoClosed || isTripAutoClosed(trip));
             const cap = Number(trip.capacity) || 20;
             const pct = Math.min(100, Math.round(((trip.totalPassengers || 0) / cap) * 100));
 
@@ -493,7 +502,7 @@ export default function TripBookingsManifestPage() {
                       <h2 className="text-lg font-bold text-navy-900">
                         Trip #{trip.trip_id}: {trip.tour?.tour_name || "Island Excursion"}
                       </h2>
-                      <StatusBadge status={normalizedTripStatus} />
+                      <StatusBadge status={displayTripStatus} />
                     </div>
                     <div className="text-xs text-slate-600">
                       Date: <strong>{formatDate(trip.trip_date)}</strong> | Departure:{" "}
@@ -542,6 +551,16 @@ export default function TripBookingsManifestPage() {
                     </div>
                   </div>
                 </div>
+
+                {/* Auto-Closed System Notice Callout */}
+                {autoClosed && (
+                  <div className="mx-4 sm:mx-5 mt-3 bg-purple-50 border border-purple-200 text-purple-900 rounded-xl p-3 text-xs flex items-center gap-2">
+                    <Bot className="h-4 w-4 text-purple-600 shrink-0" />
+                    <span>
+                      <strong>System Notice:</strong> This excursion departure was automatically closed after its scheduled return time elapsed.
+                    </span>
+                  </div>
+                )}
 
                 {/* Manifest Passenger Table */}
                 {trip.bookings.length === 0 ? (

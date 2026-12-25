@@ -6,7 +6,7 @@
 import { NextResponse } from "next/server";
 import { requireStaffRole } from "@/lib/staffAuth";
 import { nowInstant } from "@/lib/time";
-import { runAutoCloseTrips } from "@/lib/tripLifecycle";
+import { isTripAutoClosed, runAutoCloseTrips } from "@/lib/tripLifecycle";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +50,7 @@ export async function GET() {
 
       return {
         ...trip,
+        isAutoClosed: isTripAutoClosed(trip),
         bookings: bookingsForTrip,
         totalAdults,
         totalChildren,

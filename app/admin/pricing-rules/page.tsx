@@ -6,6 +6,7 @@ import { useUser } from "@clerk/nextjs";
 import { supabase } from "@/lib/supabaseClient";
 import { PricingRule, RoomType } from "@/lib/types";
 import { formatDate, formatCurrency } from "@/lib/utils";
+import { normalizePricingRuleDate } from "@/lib/searchUtils";
 import {
   nowInstant,
   mauritiusToday,
@@ -95,8 +96,8 @@ export default function PricingRulesPage() {
   const handleOpenEdit = (pr: PricingRule) => {
     setSelectedPR(pr);
     setRoomTypeId(String(pr.room_type_room_type_id));
-    setStartDate(pr.start_date.split("T")[0]);
-    setEndDate(pr.end_date.split("T")[0]);
+    setStartDate(normalizePricingRuleDate(pr.start_date));
+    setEndDate(normalizePricingRuleDate(pr.end_date));
     setRateOverride(String(pr.rate_override));
     setReason(pr.reason || "");
     setInlineError("");
@@ -169,8 +170,8 @@ export default function PricingRulesPage() {
 
       const hasOverlap = (existingRules || []).some((r) => {
         if (selectedPR && r.pr_id === selectedPR.pr_id) return false;
-        const rStart = r.start_date.split("T")[0];
-        const rEnd = r.end_date.split("T")[0];
+        const rStart = normalizePricingRuleDate(r.start_date);
+        const rEnd = normalizePricingRuleDate(r.end_date);
         return startDate <= rEnd && endDate >= rStart;
       });
 

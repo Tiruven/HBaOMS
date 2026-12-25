@@ -8,11 +8,17 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   isTripPastEnd,
   isTripBookable,
+  isTripAutoClosed,
+  getTripDisplayStatus,
+  SYSTEM_AUTO_CLOSE_ACTOR,
   runAutoCloseTrips,
   findOverlappingTripForTour,
   canBookAddonsForStay,
   type TripLifecycleRecord,
 } from "@/lib/tripLifecycle";
+import { getStatusStyle } from "@/lib/statusStyles";
+import { getEffectiveRoomPrice, normalizePricingRuleDate } from "@/lib/searchUtils";
+import { startOfMauritiusDay, endOfMauritiusDay } from "@/lib/time";
 import { createMockSupabase } from "../helpers/mockSupabase";
 
 const hoisted = vi.hoisted(() => ({
@@ -27,6 +33,11 @@ vi.mock("@/lib/supabaseClient", () => ({
 
 vi.mock("@/lib/staffAuth", () => ({
   getServiceSupabase: () => hoisted.supabase,
+  requireStaffRole: async () => ({
+    authorized: true,
+    supabase: hoisted.supabase,
+    staff: { email: "activities@hbaoms.com", role: "Activities Supervisor" },
+  }),
 }));
 
 vi.mock("stripe", () => ({
@@ -41,6 +52,7 @@ vi.mock("stripe", () => ({
 
 import { POST as createCheckoutPost } from "@/app/api/create-checkout-session/route";
 import { GET as autoCloseGet, POST as autoClosePost } from "@/app/api/auto-close-trips/route";
+import { GET as activitiesGet } from "@/app/api/operations/activities/route";
 
 describe("v8 Features & Bug Fixes — Trip Lifecycle, Overlap Guard & Add-On Stay Validation", () => {
   const FIXED_NOW = new Date("2026-12-25T12:00:00.000Z");
@@ -233,5 +245,123 @@ describe("v8 Features & Bug Fixes — Trip Lifecycle, Overlap Guard & Add-On Sta
     expect((await createCheckoutPost(req(1))).status).toBe(400);
     expect((await createCheckoutPost(req(2))).status).toBe(400);
     expect((await createCheckoutPost(req(3))).status).toBe(200);
+  });
+
+  // --- v8.1: Auto Closed display parity (helper + statusStyles + /api/operations/activities) ---
+  it("v8.1: isTripAutoClosed, getTripDisplayStatus, getStatusStyle & GET /api/operations/activities distinguish Auto Closed trips", async () => {
+    const autoClosed = { trip_status: "Completed", updated_by_: SYSTEM_AUTO_CLOSE_ACTOR };
+    const manuallyCompleted = { trip_status: "Completed", updated_by_: "activities@hbaoms.com" };
+    const pendingTrip = { trip_status: "Pending", updated_by_: SYSTEM_AUTO_CLOSE_ACTOR };
+
+    expect(isTripAutoClosed(autoClosed)).toBe(true);
+    expect(isTripAutoClosed(manuallyCompleted)).toBe(false);
+    expect(isTripAutoClosed(pendingTrip)).toBe(false);
+    expect(isTripAutoClosed(null)).toBe(false);
+
+    expect(getTripDisplayStatus(autoClosed)).toBe("Auto Closed");
+    expect(getTripDisplayStatus(manuallyCompleted)).toBe("Completed");
+    expect(getTripDisplayStatus(null)).toBe("Pending");
+
+    const style = getStatusStyle("Auto Closed");
+    expect(style.label).toBe("Auto Closed");
+    expect(style.icon).toBe("Bot");
+    expect(style.badgeClass).toContain("purple");
+
+    hoisted.supabase = createMockSupabase({
+      tables: {
+        trip: [
+          {
+            trip_id: 201,
+            tour_tour_id: 1,
+            trip_date: "2026-12-20T00:00:00+04:00",
+            start_time: "2026-12-20T05:00:00Z",
+            return_time: "2026-12-20T12:00:00Z",
+            trip_status: "Completed",
+            updated_by_: SYSTEM_AUTO_CLOSE_ACTOR,
+          },
+          {
+            trip_id: 202,
+            tour_tour_id: 1,
+            trip_date: "2026-12-21T00:00:00+04:00",
+            start_time: "2026-12-21T05:00:00Z",
+            return_time: "2026-12-21T12:00:00Z",
+            trip_status: "Completed",
+            updated_by_: "admin@hbaoms.com",
+          },
+          {
+            trip_id: 203,
+            tour_tour_id: 1,
+            trip_date: "2027-01-10T00:00:00+04:00",
+            start_time: "2027-01-10T05:00:00Z",
+            return_time: "2027-01-10T12:00:00Z",
+            trip_status: "Pending",
+            updated_by_: "admin@hbaoms.com",
+          },
+        ],
+        trip_booking: [],
+      },
+    });
+
+    const res = await activitiesGet();
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    const byId = Object.fromEntries(json.manifests.map((m: any) => [m.trip_id, m]));
+    expect(byId[201].isAutoClosed).toBe(true);
+    expect(byId[202].isAutoClosed).toBe(false);
+    expect(byId[203].isAutoClosed).toBe(false);
+  });
+
+  // --- v8.1 (BUG-005): Pricing rules display with empty dates & Mauritius UTC+4 TIMESTAMPTZ ---
+  it("v8.1: normalizePricingRuleDate & getEffectiveRoomPrice apply active rules when browsing without dates", () => {
+    // Mauritius midnight 2026-12-25 saved as 2026-12-24T20:00:00.000Z must normalize to 2026-12-25
+    const startUtc = startOfMauritiusDay("2026-12-25");
+    const endUtc = endOfMauritiusDay("2026-12-30");
+    expect(normalizePricingRuleDate(startUtc)).toBe("2026-12-25");
+    expect(normalizePricingRuleDate(endUtc)).toBe("2026-12-30");
+    expect(normalizePricingRuleDate("2026-12-25")).toBe("2026-12-25");
+
+    const room: any = { room_id: 101, room_type_room_type_id: 5, room_type: { price: 5000 } };
+    const rules: any[] = [
+      {
+        pr_id: 1,
+        room_type_room_type_id: 5,
+        start_date: startUtc,
+        end_date: endUtc,
+        rate_override: 20,
+        reason: "Peak Season",
+      },
+    ];
+
+    // Browse without dates on referenceDate 2026-12-25 -> matches rule (+20%)
+    const activeToday = getEffectiveRoomPrice(room, "", "", rules, "2026-12-25");
+    expect(activeToday.effectivePrice).toBe(6000);
+    expect(activeToday.activeRule?.pr_id).toBe(1);
+
+    // Day before rule start in MUT (2026-12-24) -> MUST NOT falsely match 2026-12-24T20:00:00.000Z
+    const dayBefore = getEffectiveRoomPrice(room, "", "", rules, "2026-12-24");
+    expect(dayBefore.effectivePrice).toBe(5000);
+    expect(dayBefore.activeRule).toBeUndefined();
+
+    // Single check-in date without check-out date
+    const singleDate = getEffectiveRoomPrice(room, "2026-12-28", "", rules, "2026-12-24");
+    expect(singleDate.effectivePrice).toBe(6000);
+
+    // Discount override (-15%) with explicit stay range overlapping rule
+    const discountRules: any[] = [
+      {
+        pr_id: 2,
+        room_type_room_type_id: 5,
+        start_date: "2026-12-25",
+        end_date: "2026-12-30",
+        rate_override: -15,
+        reason: "Early Bird",
+      },
+    ];
+    const discounted = getEffectiveRoomPrice(room, "2026-12-26", "2026-12-29", discountRules);
+    expect(discounted.effectivePrice).toBe(4250);
+    expect(discounted.activeRule?.reason).toBe("Early Bird");
+
+    // Room with missing room_type_room_type_id returns base price safely
+    expect(getEffectiveRoomPrice({ room_id: 999 } as any, "", "", rules, "2026-12-25").effectivePrice).toBe(5000);
   });
 });

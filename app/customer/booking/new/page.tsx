@@ -9,6 +9,7 @@ import { Room, PricingRule } from "@/lib/types";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { getImageUrl } from "@/lib/imageUtils";
 import { calculateVat } from "@/lib/pricing";
+import { getEffectiveRoomPrice } from "@/lib/searchUtils";
 import { getRoomReadiness, RoomReadinessMaintInput } from "@/lib/roomReadiness";
 import { StepIndicator } from "@/components/customer/StepIndicator";
 import { PricingBadge } from "@/components/customer/PricingBadge";
@@ -248,17 +249,17 @@ export default function BookingWizardPage() {
     }
   }, [preselectedRoomId]);
 
-  // Helper to match active pricing rule with room and stay dates
+  // Helper to match active pricing rule with room and stay dates (shared with /customer/rooms and /)
   const getRuleForRoom = (room: Room | null, inDate?: string, outDate?: string) => {
-    if (!room || !room.room_type_room_type_id) return null;
-    const stayIn = inDate || checkInDate || mauritiusToday();
-    const stayOut = outDate || checkOutDate || stayIn;
-    return pricingRules.find((p) => {
-      if (p.room_type_room_type_id !== room.room_type_room_type_id) return false;
-      const ruleStart = p.start_date.split("T")[0];
-      const ruleEnd = p.end_date.split("T")[0];
-      return stayIn <= ruleEnd && stayOut >= ruleStart;
-    });
+    if (!room) return null;
+    return (
+      getEffectiveRoomPrice(
+        room,
+        inDate || checkInDate,
+        outDate || checkOutDate,
+        pricingRules
+      ).activeRule ?? null
+    );
   };
 
   // Calculations with dynamic Pricing Rules
