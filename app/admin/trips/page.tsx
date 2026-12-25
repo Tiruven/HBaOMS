@@ -6,6 +6,7 @@ import { useUser } from "@clerk/nextjs";
 import { supabase } from "@/lib/supabaseClient";
 import { Trip, Tour } from "@/lib/types";
 import { formatDate, formatCurrency } from "@/lib/utils";
+import { findOverlappingTripForTour } from "@/lib/tripLifecycle";
 import {
   nowInstant,
   mauritiusToday,
@@ -101,9 +102,37 @@ export default function TripsPage() {
   const [tripToCancel, setTripToCancel] = useState<Trip | null>(null);
   const [cancelReason, setCancelReason] = useState<string>("");
   const [isCancelling, setIsCancelling] = useState<boolean>(false);
+  const [isAutoClosing, setIsAutoClosing] = useState<boolean>(false);
+
+  const runAutoCloseAndFetch = async (showNotice = false) => {
+    setIsAutoClosing(true);
+    try {
+      const res = await fetch("/api/auto-close-trips", { method: "POST" });
+      const data = await res.json();
+      if (showNotice) {
+        if (res.ok && data.success) {
+          setFeedbackMsg({
+            type: "success",
+            text:
+              data.count > 0
+                ? `Auto-closed ${data.count} past trip departure(s) to Completed.`
+                : "No overdue scheduled trips needed closing.",
+          });
+        } else {
+          setFeedbackMsg({ type: "error", text: data.error || "Failed to auto-close past trips." });
+        }
+      }
+    } catch (err) {
+      console.error("Auto-close trips error:", err);
+    } finally {
+      setIsAutoClosing(false);
+    }
+    await fetchData();
+  };
 
   useEffect(() => {
-    fetchData();
+    runAutoCloseAndFetch(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const fetchData = async () => {
@@ -203,8 +232,16 @@ export default function TripsPage() {
     const now = nowInstant();
 
     try {
-      // Loop over date range
+      // Fetch existing non-cancelled departures for this tour to enforce 1 departure per tour at the same time
+      const { data: existingForTour } = await supabase
+        .from("trip")
+        .select("trip_id, tour_tour_id, trip_date, start_time, return_time, trip_status")
+        .eq("tour_tour_id", Number(bulkTourId))
+        .neq("trip_status", "Cancelled");
+
+      const knownTrips = [...(existingForTour || [])];
       const departuresToInsert = [];
+      let skippedOverlaps = 0;
       let currentStr = bulkStartDate;
       let count = 0;
 
@@ -219,25 +256,44 @@ export default function TripsPage() {
           const startTimeInstant = mauritiusToInstant(currentStr, bulkStartTime);
           const returnTimeInstant = mauritiusToInstant(currentStr, bulkReturnTime);
 
-          departuresToInsert.push({
-            tour_tour_id: Number(bulkTourId),
-            trip_date: tripDateInstant,
-            start_time: startTimeInstant,
-            return_time: returnTimeInstant,
-            trip_status: "Pending",
-            capacity: Number(bulkCapacity) || 20,
-            created_by: currentUserEmail,
-            date_created: now,
-            updated_by_: currentUserEmail,
-            date_updated: now,
-          });
+          const conflict = findOverlappingTripForTour(
+            {
+              tour_tour_id: Number(bulkTourId),
+              start_time: startTimeInstant,
+              return_time: returnTimeInstant,
+            },
+            knownTrips as any[]
+          );
+
+          if (conflict) {
+            skippedOverlaps++;
+          } else {
+            const candidate = {
+              tour_tour_id: Number(bulkTourId),
+              trip_date: tripDateInstant,
+              start_time: startTimeInstant,
+              return_time: returnTimeInstant,
+              trip_status: "Pending",
+              capacity: Number(bulkCapacity) || 20,
+              created_by: currentUserEmail,
+              date_created: now,
+              updated_by_: currentUserEmail,
+              date_updated: now,
+            };
+            departuresToInsert.push(candidate);
+            knownTrips.push({ trip_id: -count, ...candidate });
+          }
         }
 
         currentStr = addDaysToMauritiusDate(currentStr, 1);
       }
 
       if (departuresToInsert.length === 0) {
-        setBulkError("No matching days found in the selected date range for chosen weekdays.");
+        setBulkError(
+          skippedOverlaps > 0
+            ? `All ${skippedOverlaps} matching date(s) overlap an existing departure for this tour at the same time.`
+            : "No matching days found in the selected date range for chosen weekdays."
+        );
         return;
       }
 
@@ -255,7 +311,10 @@ export default function TripsPage() {
 
       setFeedbackMsg({
         type: "success",
-        text: `Successfully scheduled ${departuresToInsert.length} departure(s) across selected dates.`,
+        text:
+          skippedOverlaps > 0
+            ? `Scheduled ${departuresToInsert.length} departure(s) (skipped ${skippedOverlaps} overlapping departure(s) for this tour).`
+            : `Successfully scheduled ${departuresToInsert.length} departure(s) across selected dates.`,
       });
       setIsBulkOpen(false);
       await fetchData();
@@ -301,6 +360,32 @@ export default function TripsPage() {
     };
 
     try {
+      // Enforce at most one non-cancelled departure per tour at the same overlapping time
+      if (tripStatus !== "Cancelled") {
+        const { data: existingForTour } = await supabase
+          .from("trip")
+          .select("trip_id, tour_tour_id, trip_date, start_time, return_time, trip_status")
+          .eq("tour_tour_id", Number(tourId))
+          .neq("trip_status", "Cancelled");
+
+        const conflict = findOverlappingTripForTour(
+          {
+            tour_tour_id: Number(tourId),
+            start_time: startTimeInstant,
+            return_time: returnTimeInstant,
+            excludeTripId: selectedTrip?.trip_id,
+          },
+          (existingForTour || []) as any[]
+        );
+
+        if (conflict) {
+          setFormError(
+            `Only one departure per tour can be scheduled at the same time (conflicts with Trip #${conflict.trip_id}).`
+          );
+          return;
+        }
+      }
+
       if (selectedTrip) {
         let { error } = await supabase.from("trip").update(payload).eq("trip_id", selectedTrip.trip_id);
         if (error && (error.message?.includes("trip_trip_status_check") || error.message?.includes("chk_trip_status") || error.message?.includes("trip_status"))) {
@@ -426,6 +511,14 @@ export default function TripsPage() {
           <p className="text-slate-500 text-sm">Schedule specific catamaran departures, manage seat limits, and view bookings.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            onClick={() => runAutoCloseAndFetch(true)}
+            variant="outline"
+            disabled={isAutoClosing}
+            className="gap-2 border-slate-300 text-slate-700 hover:bg-slate-50"
+          >
+            <RefreshCcw className={`h-4 w-4 ${isAutoClosing ? "animate-spin" : ""}`} /> Auto-Close Past Trips
+          </Button>
           <Button onClick={handleOpenBulk} variant="outline" className="gap-2 border-[#A37836] text-[#A37836] hover:bg-[#F4EFE6]">
             <Layers className="h-4 w-4" /> Bulk Schedule Departures
           </Button>

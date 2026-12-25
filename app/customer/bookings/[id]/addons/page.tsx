@@ -19,6 +19,7 @@ import {
 } from "@/lib/timeUtils";
 import { calculateVat, calculateTotalWithVat, calculateTourPrice } from "@/lib/pricing";
 import { checkServiceSlotCapacity, getTripsRemainingSeatsBatch } from "@/lib/capacity";
+import { canBookAddonsForStay, isTripBookable } from "@/lib/tripLifecycle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -99,7 +100,10 @@ export default function CustomerAddonsPage() {
         if (cioRes.data) setStay(cioRes.data);
         if (srvRes.data) setServices(srvRes.data);
         if (tourRes.data) setTours(tourRes.data);
-        if (tripRes.data) setTrips(tripRes.data);
+        if (tripRes.data) {
+          const openBookableTrips = tripRes.data.filter((trip) => isTripBookable(trip));
+          setTrips(openBookableTrips);
+        }
         if (sbRes.data) setExistingServiceBookings(sbRes.data);
         if (tbRes.data) setExistingTripBookings(tbRes.data);
 
@@ -139,16 +143,22 @@ export default function CustomerAddonsPage() {
     );
   }
 
-  // Rule: Only Confirmed or Checked In bookings can purchase add-ons
-  const canAddServices = booking.booking_status === "Confirmed" || booking.booking_status === "Checked In";
-  if (!canAddServices) {
+  // Rule: Only eligible Confirmed/Checked In stays that have NOT checked out (or auto checked out) can buy add-ons
+  const addonEligibility = canBookAddonsForStay({
+    bookingStatus: booking.booking_status,
+    stayStatus: stay.status,
+    checkOutDate: stay.check_out_date,
+  });
+  if (!addonEligibility.eligible) {
     return (
       <div className="max-w-2xl mx-auto bg-white p-8 rounded-3xl border border-[#E5E2DC] text-center space-y-4">
         <AlertCircle className="h-10 w-10 text-amber-600 mx-auto" />
         <h2 className="text-xl font-bold text-[#1A202C]">Add-ons Unavailable</h2>
         <p className="text-sm text-slate-600">
-          Services and excursions can only be added to reservations with status <strong>Confirmed</strong> or <strong>Checked In</strong>.
-          Your current reservation status is <strong>{booking.booking_status}</strong>.
+          {addonEligibility.reason}
+        </p>
+        <p className="text-xs text-slate-500">
+          Booking Status: <strong>{booking.booking_status}</strong> | Stay Status: <strong>{stay.status}</strong>
         </p>
         <Button asChild variant="outline" className="mt-2">
           <Link href={`/customer/bookings/${bookingId}`}>Return to Booking Details</Link>

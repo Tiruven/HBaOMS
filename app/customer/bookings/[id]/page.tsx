@@ -3,11 +3,12 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useSearchParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { Booking, CheckInOut, Payment, ServiceBooking, TripBooking, PricingRule, Refund } from "@/lib/types";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { formatMauritius } from "@/lib/timeUtils";
+import { canBookAddonsForStay } from "@/lib/tripLifecycle";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -40,7 +41,9 @@ import {
 export default function CustomerBookingDetailPage() {
   const params = useParams();
   const searchParams = useSearchParams();
+  const router = useRouter();
   const bookingId = params.id;
+  const executedSessionRef = React.useRef<string | null>(null);
 
   const [booking, setBooking] = useState<Booking | null>(null);
   const [stay, setStay] = useState<CheckInOut | null>(null);
@@ -109,12 +112,15 @@ export default function CustomerBookingDetailPage() {
     fetchDetail();
   }, [fetchDetail]);
 
-  // Handle post-Stripe return for add-ons verification
+  // Handle post-Stripe return for add-ons verification (guarded once per session, refreshes UI before clearing URL)
   useEffect(() => {
     if (addonSuccess) {
       setAddonSuccessBanner(true);
     }
     if (sessionId && sessionId.startsWith("cs_") && !sessionId.includes("mock")) {
+      if (executedSessionRef.current === sessionId) return;
+      executedSessionRef.current = sessionId;
+
       setAddonVerifying(true);
       fetch("/api/verify-payment", {
         method: "POST",
@@ -122,11 +128,17 @@ export default function CustomerBookingDetailPage() {
         body: JSON.stringify({ sessionId }),
       })
         .then((res) => res.json())
-        .then(() => fetchDetail())
+        .then(async () => {
+          await fetchDetail();
+          router.refresh();
+        })
         .catch((e) => console.error("Verify payment error:", e))
-        .finally(() => setAddonVerifying(false));
+        .finally(() => {
+          setAddonVerifying(false);
+          router.replace(`/customer/bookings/${bookingId}`, { scroll: false });
+        });
     }
-  }, [sessionId, addonSuccess, fetchDetail]);
+  }, [sessionId, addonSuccess, fetchDetail, bookingId, router]);
 
   const handlePrint = () => {
     window.print();
@@ -302,7 +314,11 @@ export default function CustomerBookingDetailPage() {
   const grandTotal = Math.round(subtotal * 1.15 * 100) / 100;
 
   const canCancel = booking.booking_status === "Confirmed" || booking.booking_status === "Pending";
-  const canAddServices = booking.booking_status === "Confirmed" || booking.booking_status === "Checked In";
+  const canAddServices = canBookAddonsForStay({
+    bookingStatus: booking.booking_status,
+    stayStatus: stay?.status,
+    checkOutDate: stay?.check_out_date,
+  }).eligible;
 
   return (
     <div className="max-w-4xl mx-auto space-y-8 pb-16">

@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { BedDouble, Calendar, CheckCircle, AlertCircle, Loader } from "lucide-react";
 
 export default function CustomerBookingsListPage() {
-  const { user } = useUser();
+  const { user, isLoaded } = useUser();
   const searchParams = useSearchParams();
   const router = useRouter();
 
@@ -72,8 +72,23 @@ export default function CustomerBookingsListPage() {
   }, [user]);
 
   const executedSessionRef = React.useRef<string | null>(null);
+  const fetchBookingsRef = React.useRef(fetchBookings);
 
-  // On mount: check if redirected from Stripe success
+  useEffect(() => {
+    fetchBookingsRef.current = fetchBookings;
+  }, [fetchBookings]);
+
+  // Refetch bookings automatically once Clerk finishes hydrating the user session
+  useEffect(() => {
+    if (!isLoaded) return;
+    if (!user?.primaryEmailAddress?.emailAddress) {
+      setLoading(false);
+      return;
+    }
+    fetchBookings();
+  }, [isLoaded, user, fetchBookings]);
+
+  // Handle Stripe return: verify first, refetch fresh booking rows, then clean URL params
   useEffect(() => {
     const sessionId = searchParams.get("session_id");
     const success = searchParams.get("success");
@@ -81,8 +96,6 @@ export default function CustomerBookingsListPage() {
     if (sessionId && success === "true") {
       if (executedSessionRef.current === sessionId) return;
       executedSessionRef.current = sessionId;
-
-      router.replace("/customer/bookings", { scroll: false });
 
       async function verifyAndCreate() {
         setVerifyStatus("verifying");
@@ -107,7 +120,9 @@ export default function CustomerBookingsListPage() {
                 ? "Your booking was already confirmed!"
                 : `Booking #${data.bookingId} confirmed! Your resort stay is reserved.`
             );
-            await fetchBookings();
+            // Always refetch via latest ref so Clerk hydration never causes a stale empty list
+            await fetchBookingsRef.current();
+            router.refresh();
           } else {
             setVerifyStatus("error");
             setVerifyMessage(data.error || "Payment verification failed. Contact support.");
@@ -115,12 +130,12 @@ export default function CustomerBookingsListPage() {
         } catch (err: any) {
           setVerifyStatus("error");
           setVerifyMessage("Network error during verification. Please refresh the page.");
+        } finally {
+          router.replace("/customer/bookings", { scroll: false });
         }
       }
 
       verifyAndCreate();
-    } else {
-      fetchBookings();
     }
 
     // Lightweight Realtime subscription for customer's reservations
@@ -129,12 +144,12 @@ export default function CustomerBookingsListPage() {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "booking" },
-        () => fetchBookings()
+        () => fetchBookingsRef.current()
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "check_in_out" },
-        () => fetchBookings()
+        () => fetchBookingsRef.current()
       )
       .subscribe();
 

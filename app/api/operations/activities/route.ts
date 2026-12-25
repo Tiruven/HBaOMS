@@ -6,6 +6,7 @@
 import { NextResponse } from "next/server";
 import { requireStaffRole } from "@/lib/staffAuth";
 import { nowInstant } from "@/lib/time";
+import { runAutoCloseTrips } from "@/lib/tripLifecycle";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,8 @@ export async function GET() {
     }
 
     const { supabase } = authCheck;
+    // Automatically close overdue trips before building passenger manifests
+    await runAutoCloseTrips(supabase);
     const [tripsRes, tbRes] = await Promise.all([
       supabase
         .from("trip")

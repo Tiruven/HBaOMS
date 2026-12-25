@@ -5,7 +5,7 @@ import React, { useEffect, useState } from "react";
 import { useUser } from "@clerk/nextjs";
 import { supabase } from "@/lib/supabaseClient";
 import { PricingRule, RoomType } from "@/lib/types";
-import { formatDate } from "@/lib/utils";
+import { formatDate, formatCurrency } from "@/lib/utils";
 import {
   nowInstant,
   mauritiusToday,
@@ -33,7 +33,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Search, Trash2, Edit, Tag, AlertTriangle } from "lucide-react";
+import { Plus, Search, Trash2, Edit, Tag, AlertTriangle, RotateCcw, CheckCircle2 } from "lucide-react";
 
 export default function PricingRulesPage() {
   const { user } = useUser();
@@ -45,6 +45,8 @@ export default function PricingRulesPage() {
   // Modal
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState<boolean>(false);
+  const [isRevertOpen, setIsRevertOpen] = useState<boolean>(false);
+  const [revertNotice, setRevertNotice] = useState<string>("");
   const [selectedPR, setSelectedPR] = useState<PricingRule | null>(null);
   const [isSaving, setIsSaving] = useState<boolean>(false);
 
@@ -104,6 +106,34 @@ export default function PricingRulesPage() {
   const handleOpenDelete = (pr: PricingRule) => {
     setSelectedPR(pr);
     setIsDeleteOpen(true);
+  };
+
+  const handleOpenRevert = (pr: PricingRule) => {
+    setSelectedPR(pr);
+    setIsRevertOpen(true);
+  };
+
+  const handleRevertToOriginal = async () => {
+    if (!selectedPR) return;
+    setIsSaving(true);
+    setRevertNotice("");
+    try {
+      const basePrice = Number(selectedPR.room_type?.price || 0);
+      const roomTypeLabel = selectedPR.room_type?.type || "Room Type";
+      const { error } = await supabase.from("pricing_rule").delete().eq("pr_id", selectedPR.pr_id);
+      if (error) throw error;
+      await fetchData();
+      setIsRevertOpen(false);
+      setIsModalOpen(false);
+      setRevertNotice(
+        `Reverted ${roomTypeLabel} to original base price (${formatCurrency(basePrice)}) by cancelling override #${selectedPR.pr_id}.`
+      );
+    } catch (err: any) {
+      console.error("Revert PR error:", err);
+      setInlineError(err.message || "Failed to revert pricing rule.");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -253,6 +283,18 @@ export default function PricingRulesPage() {
         />
       </div>
 
+      {revertNotice && (
+        <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+            <span>{revertNotice}</span>
+          </div>
+          <button type="button" onClick={() => setRevertNotice("")} className="text-emerald-700 font-semibold hover:underline">
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {loading ? (
         <SkeletonTable rows={5} columns={7} />
       ) : (
@@ -286,19 +328,38 @@ export default function PricingRulesPage() {
                       <td className="px-4 py-3 text-slate-600">{formatDate(r.start_date)}</td>
                       <td className="px-4 py-3 text-slate-600">{formatDate(r.end_date)}</td>
                       <td className="px-4 py-3 font-bold">
-                        <Badge
-                          className={r.rate_override > 0 ? "bg-amber-500 text-white" : "bg-emerald-500 text-white"}
-                        >
-                          {formatOverride(r.rate_override)}
-                        </Badge>
+                        <div className="flex flex-col gap-0.5">
+                          <Badge
+                            className={`w-fit ${r.rate_override > 0 ? "bg-amber-500 text-white" : "bg-emerald-500 text-white"}`}
+                          >
+                            {formatOverride(r.rate_override)}
+                          </Badge>
+                          {r.room_type?.price ? (
+                            <span className="text-[11px] font-normal text-slate-500">
+                              {formatCurrency(r.room_type.price)} →{" "}
+                              <strong className="text-navy-900">
+                                {formatCurrency(r.room_type.price * (1 + r.rate_override / 100))}
+                              </strong>
+                            </span>
+                          ) : null}
+                        </div>
                       </td>
                       <td className="px-4 py-3 text-slate-600 text-xs max-w-xs truncate">{r.reason || "-"}</td>
                       <td className="px-4 py-3 text-xs text-slate-500">{r.created_by || "System"}</td>
-                      <td className="px-4 py-3 text-right space-x-1">
-                        <Button variant="ghost" size="sm" onClick={() => handleOpenEdit(r)}>
+                      <td className="px-4 py-3 text-right space-x-1 whitespace-nowrap">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleOpenRevert(r)}
+                          className="gap-1 text-xs h-8 text-amber-700 border-amber-300 hover:bg-amber-50"
+                          title="Cancel override and revert to original base price"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" /> Revert
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => handleOpenEdit(r)} title="Edit Rule">
                           <Edit className="h-4 w-4 text-slate-600" />
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => handleOpenDelete(r)}>
+                        <Button variant="ghost" size="sm" onClick={() => handleOpenDelete(r)} title="Delete Rule">
                           <Trash2 className="h-4 w-4 text-red-600" />
                         </Button>
                       </td>
@@ -322,7 +383,15 @@ export default function PricingRulesPage() {
                   <div><strong>Window:</strong> {formatDate(r.start_date)} to {formatDate(r.end_date)}</div>
                   <div><strong>Reason:</strong> {r.reason || "-"}</div>
                 </div>
-                <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
+                <div className="pt-2 border-t border-slate-100 flex flex-wrap justify-end gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleOpenRevert(r)}
+                    className="gap-1 text-amber-700 border-amber-300 hover:bg-amber-50"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" /> Revert Price
+                  </Button>
                   <Button variant="outline" size="sm" onClick={() => handleOpenEdit(r)}>Edit</Button>
                   <Button variant="destructive" size="sm" onClick={() => handleOpenDelete(r)}>Delete</Button>
                 </div>
@@ -407,11 +476,25 @@ export default function PricingRulesPage() {
               />
             </div>
 
-            <DialogFooter className="pt-4">
-              <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>Cancel</Button>
-              <Button type="submit" variant="gold" disabled={isSaving}>
-                {isSaving ? "Saving..." : selectedPR ? "Update Rule" : "Save Rule"}
-              </Button>
+            <DialogFooter className="pt-4 flex flex-wrap gap-2 sm:justify-between">
+              <div>
+                {selectedPR && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => handleOpenRevert(selectedPR)}
+                    className="gap-1.5 text-amber-700 border-amber-300 hover:bg-amber-50"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" /> Revert to Original
+                  </Button>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>Cancel</Button>
+                <Button type="submit" variant="gold" disabled={isSaving}>
+                  {isSaving ? "Saving..." : selectedPR ? "Update Rule" : "Save Rule"}
+                </Button>
+              </div>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -430,6 +513,35 @@ export default function PricingRulesPage() {
             <Button variant="outline" onClick={() => setIsDeleteOpen(false)}>Cancel</Button>
             <Button variant="destructive" onClick={handleDelete} disabled={isSaving}>
               {isSaving ? "Deleting..." : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Revert to Original Price Dialog */}
+      <Dialog open={isRevertOpen} onOpenChange={setIsRevertOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Revert to Original Base Price</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2 text-sm text-slate-600">
+            <p>
+              Cancel pricing override <strong>#{selectedPR?.pr_id}</strong> ({selectedPR ? formatOverride(selectedPR.rate_override) : ""}) for{" "}
+              <strong>{selectedPR?.room_type?.type}</strong>?
+            </p>
+            {selectedPR?.room_type?.price ? (
+              <p className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900">
+                Room rate will immediately revert from{" "}
+                <strong>{formatCurrency(selectedPR.room_type.price * (1 + selectedPR.rate_override / 100))}</strong> back to the original base price of{" "}
+                <strong>{formatCurrency(selectedPR.room_type.price)}</strong> per night.
+              </p>
+            ) : null}
+          </div>
+          <DialogFooter className="pt-4">
+            <Button variant="outline" onClick={() => setIsRevertOpen(false)}>Cancel</Button>
+            <Button variant="gold" onClick={handleRevertToOriginal} disabled={isSaving} className="gap-1.5">
+              <RotateCcw className="h-3.5 w-3.5" />
+              {isSaving ? "Reverting..." : "Confirm Revert"}
             </Button>
           </DialogFooter>
         </DialogContent>

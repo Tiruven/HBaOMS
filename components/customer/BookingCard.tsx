@@ -3,6 +3,7 @@ import React from "react";
 import Link from "next/link";
 import { Booking, CheckInOut } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
+import { canBookAddonsForStay } from "@/lib/tripLifecycle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Calendar, BedDouble, ChevronRight, CheckCircle, Clock, XCircle, Sparkles, Bot } from "lucide-react";
@@ -142,7 +143,11 @@ export const BookingCard: React.FC<BookingCardProps> = ({ booking, stay }) => {
           <span>Booked on {formatDate(booking.booking_date)}</span>
         </div>
         <div className="flex items-center gap-2">
-          {["Confirmed", "Checked In"].includes(booking.booking_status) && (
+          {canBookAddonsForStay({
+            bookingStatus: booking.booking_status,
+            stayStatus: stay?.status,
+            checkOutDate: stay?.check_out_date,
+          }).eligible && (
             <Button asChild size="sm" className="gap-1 bg-[#A37836] hover:bg-[#8C6328] text-white font-semibold rounded-xl text-xs">
               <Link href={`/customer/bookings/${booking.booking_id}/addons`}>
                 <Sparkles className="h-3.5 w-3.5" /> Add Services & Tours

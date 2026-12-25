@@ -532,39 +532,7 @@ export default function BookingsPage() {
                             No Show
                           </Button>
                         )}
-                        <Button
-            variant="outline"
-            size="sm"
-            disabled={filteredBookings.length === 0}
-            onClick={() => {
-              const { exportedCount, filename } = downloadCsv("hbaoms-bookings", filteredBookings, [
-                { header: "Booking ID", value: (b) => b.booking_id },
-                { header: "Booking Date", value: (b) => formatDate(b.booking_date) },
-                {
-                  header: "Guest Name",
-                  value: (b) =>
-                    b.customer
-                      ? `${b.customer.cust_fname || ""} ${b.customer.cust_lname || ""}`.trim()
-                      : "",
-                },
-                { header: "Email", value: (b) => b.customer?.email || "" },
-                { header: "Board Type", value: (b) => b.booking_type || "" },
-                { header: "Adults", value: (b) => b.num_adults ?? 1 },
-                { header: "Children", value: (b) => b.num_children ?? 0 },
-                { header: "Status", value: (b) => b.booking_status || "" },
-                { header: "Cancellation Reason", value: (b) => b.cancellation_reason || "" },
-              ]);
-              toast({
-                variant: "success",
-                description: `Exported ${exportedCount} booking(s) to ${filename}.`,
-              });
-            }}
-            className="gap-1.5"
-          >
-            <Download className="h-4 w-4" /> Export CSV
-          </Button>
-
-          {isAdmin && (
+                        {isAdmin && (
                           <>
                             <Button variant="ghost" size="sm" onClick={() => handleOpenEdit(b)} title="Edit Booking">
                               <Edit className="h-4 w-4 text-slate-600" />
@@ -613,39 +581,7 @@ export default function BookingsPage() {
                       No Show
                     </Button>
                   )}
-                  <Button
-            variant="outline"
-            size="sm"
-            disabled={filteredBookings.length === 0}
-            onClick={() => {
-              const { exportedCount, filename } = downloadCsv("hbaoms-bookings", filteredBookings, [
-                { header: "Booking ID", value: (b) => b.booking_id },
-                { header: "Booking Date", value: (b) => formatDate(b.booking_date) },
-                {
-                  header: "Guest Name",
-                  value: (b) =>
-                    b.customer
-                      ? `${b.customer.cust_fname || ""} ${b.customer.cust_lname || ""}`.trim()
-                      : "",
-                },
-                { header: "Email", value: (b) => b.customer?.email || "" },
-                { header: "Board Type", value: (b) => b.booking_type || "" },
-                { header: "Adults", value: (b) => b.num_adults ?? 1 },
-                { header: "Children", value: (b) => b.num_children ?? 0 },
-                { header: "Status", value: (b) => b.booking_status || "" },
-                { header: "Cancellation Reason", value: (b) => b.cancellation_reason || "" },
-              ]);
-              toast({
-                variant: "success",
-                description: `Exported ${exportedCount} booking(s) to ${filename}.`,
-              });
-            }}
-            className="gap-1.5"
-          >
-            <Download className="h-4 w-4" /> Export CSV
-          </Button>
-
-          {isAdmin && (
+                  {isAdmin && (
                     <>
                       <Button variant="outline" size="sm" onClick={() => handleOpenEdit(b)}>Edit</Button>
                       <Button variant="destructive" size="sm" onClick={() => handleOpenDelete(b)}>Delete</Button>

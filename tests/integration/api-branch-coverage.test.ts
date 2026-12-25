@@ -232,6 +232,13 @@ describe("API Route Branch Coverage Expansion", () => {
     expect((await cancelAddonPost(jsonReq("http://localhost/api/cancel-addon", "POST", { bookingId: 1, itemType: "trip", itemId: 1, previewOnly: true }))).status).toBe(200);
     expect((await cancelAddonPost(jsonReq("http://localhost/api/cancel-addon", "POST", { bookingId: 1, itemType: "trip", itemId: 1 }))).status).toBe(200);
 
+    // Restore booking #1 stay to an active future Scheduled stay after autoCheckoutGet()
+    hoisted.supabase.tables.check_in_out[0] = {
+      ...hoisted.supabase.tables.check_in_out[0],
+      status: "Scheduled",
+      check_out_date: "2027-01-15T12:00:00+04:00",
+    };
+
     // create-checkout-session addon mock & stripe
     expect((await createCheckoutPost(jsonReq("http://localhost/api/create-checkout-session", "POST", { checkoutType: "addon" }))).status).toBe(400);
     expect((await createCheckoutPost(jsonReq("http://localhost/api/create-checkout-session", "POST", { checkoutType: "addon", bookingId: 1, totalAmount: 2000 }))).status).toBe(200);

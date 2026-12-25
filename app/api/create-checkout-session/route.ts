@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { supabase } from "@/lib/supabaseClient";
 import { nowInstant, mauritiusToday } from "@/lib/time";
+import { canBookAddonsForStay } from "@/lib/tripLifecycle";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +45,34 @@ export async function POST(req: Request) {
       // Flow 2: Portal Add-on Checkout
       if (!bookingId) {
         return NextResponse.json({ error: "Missing bookingId for add-on checkout" }, { status: 400 });
+      }
+
+      // Server-side guard: block add-ons after stay Check-Out, Auto Check-Out, or past check_out_date
+      const [{ data: targetBooking }, { data: targetStay }] = await Promise.all([
+        supabase
+          .from("booking")
+          .select("booking_id, booking_status")
+          .eq("booking_id", Number(bookingId))
+          .maybeSingle(),
+        supabase
+          .from("check_in_out")
+          .select("status, check_out_date")
+          .eq("booking_booking_id", Number(bookingId))
+          .maybeSingle(),
+      ]);
+
+      if (targetBooking) {
+        const eligibility = canBookAddonsForStay({
+          bookingStatus: targetBooking.booking_status,
+          stayStatus: targetStay?.status,
+          checkOutDate: targetStay?.check_out_date,
+        });
+        if (!eligibility.eligible) {
+          return NextResponse.json(
+            { error: eligibility.reason || "Add-ons cannot be booked for this reservation." },
+            { status: 400 }
+          );
+        }
       }
 
       if (isMock) {
