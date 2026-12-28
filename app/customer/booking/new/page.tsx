@@ -13,6 +13,7 @@ import { getEffectiveRoomPrice } from "@/lib/searchUtils";
 import { getRoomReadiness, RoomReadinessMaintInput } from "@/lib/roomReadiness";
 import { StepIndicator } from "@/components/customer/StepIndicator";
 import { PricingBadge } from "@/components/customer/PricingBadge";
+import { CountryNationalityFields } from "@/components/customer/CountryNationalityFields";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -227,11 +228,29 @@ export default function BookingWizardPage() {
           if (!isNaN(c) && c >= 0) setNumChildren(c);
         }
 
-        // Pre-fill user profile
+        // Pre-fill user profile from Clerk & saved customer DB record
         if (user) {
+          const userEmail = user.primaryEmailAddress?.emailAddress || "";
           setFname(user.firstName || "");
           setLname(user.lastName || "");
-          setEmail(user.primaryEmailAddress?.emailAddress || "");
+          setEmail(userEmail);
+
+          if (userEmail) {
+            const { data: savedCust } = await supabase
+              .from("customer")
+              .select("contact_info, nationality, passport_number, country")
+              .ilike("email", userEmail.trim())
+              .maybeSingle();
+
+            if (savedCust) {
+              if (savedCust.contact_info && savedCust.contact_info !== "N/A") {
+                setContactInfo(savedCust.contact_info);
+              }
+              if (savedCust.nationality) setNationality(savedCust.nationality);
+              if (savedCust.passport_number) setPassportNumber(savedCust.passport_number);
+              if (savedCust.country) setCountry(savedCust.country);
+            }
+          }
         }
       } catch (err) {
         console.error("Error loading catalog:", err);
@@ -372,6 +391,31 @@ export default function BookingWizardPage() {
       if (!fname.trim() || !lname.trim() || !email.trim()) {
         setErrorMsg("Please provide your first name, last name, and contact email.");
         return;
+      }
+
+      // Persist guest residence/nationality/contact/passport to customer table for future bookings
+      try {
+        const cleanEmail = email.trim();
+        const { data: existingCust } = await supabase
+          .from("customer")
+          .select("cust_id")
+          .ilike("email", cleanEmail)
+          .maybeSingle();
+
+        const profileUpdate = {
+          cust_fname: fname.trim(),
+          cust_lname: lname.trim(),
+          contact_info: contactInfo.trim() || "N/A",
+          nationality: nationality.trim() || "Mauritian",
+          passport_number: passportNumber.trim() || null,
+          country: country.trim() || "Mauritius",
+        };
+
+        if (existingCust) {
+          await supabase.from("customer").update(profileUpdate).eq("cust_id", existingCust.cust_id);
+        }
+      } catch (saveErr) {
+        console.warn("Could not save guest profile preferences:", saveErr);
       }
     }
 
@@ -858,27 +902,17 @@ export default function BookingWizardPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="space-y-2">
-              <Label className="font-bold text-slate-700">Nationality</Label>
-              <Input
-                value={nationality}
-                onChange={(e) => setNationality(e.target.value)}
-                className="bg-[#F8F7F4] border-[#E5E2DC]"
-              />
-            </div>
+            <CountryNationalityFields
+              country={country}
+              nationality={nationality}
+              onCountryChange={setCountry}
+              onNationalityChange={setNationality}
+            />
             <div className="space-y-2">
               <Label className="font-bold text-slate-700">Passport Number</Label>
               <Input
                 value={passportNumber}
                 onChange={(e) => setPassportNumber(e.target.value)}
-                className="bg-[#F8F7F4] border-[#E5E2DC]"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label className="font-bold text-slate-700">Country of Residence</Label>
-              <Input
-                value={country}
-                onChange={(e) => setCountry(e.target.value)}
                 className="bg-[#F8F7F4] border-[#E5E2DC]"
               />
             </div>

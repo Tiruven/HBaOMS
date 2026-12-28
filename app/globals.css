@@ -164,6 +164,118 @@ html {
   transform: scale(1.07);
 }
 
+/* ===== Dark Mode Overrides (html.dark) ===== */
+html.dark {
+  color-scheme: dark;
+}
+
+html.dark body,
+html.dark .bg-background {
+  background-color: #0b1120;
+  color: #e2e8f0;
+}
+
+html.dark header.bg-white,
+html.dark footer.bg-white {
+  background-color: #0f172a !important;
+  border-color: #1e293b !important;
+}
+
+html.dark .bg-white {
+  background-color: #111827;
+}
+
+html.dark .bg-\[\#F8F7F4\],
+html.dark .bg-\[\#FAF8F5\],
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/50 {
+  background-color: #0f172a;
+}
+
+html.dark .bg-slate-100 {
+  background-color: #1e293b;
+}
+
+html.dark .bg-\[\#F4EFE6\] {
+  background-color: rgba(163, 120, 54, 0.18);
+}
+
+html.dark .border-slate-200,
+html.dark .border-slate-100,
+html.dark .border-\[\#E5E2DC\],
+html.dark .border-\[\#EDE7DE\],
+html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #1e293b;
+}
+
+html.dark .text-\[\#1A202C\],
+html.dark .text-navy-900,
+html.dark .text-slate-900,
+html.dark .text-slate-800 {
+  color: #f1f5f9;
+}
+
+html.dark .text-slate-700,
+html.dark .text-slate-600 {
+  color: #cbd5e1;
+}
+
+html.dark .text-slate-500,
+html.dark .text-slate-400 {
+  color: #94a3b8;
+}
+
+html.dark .text-\[\#8B6327\] {
+  color: #e6c67d;
+}
+
+html.dark input:not([type="checkbox"]):not([type="radio"]),
+html.dark textarea,
+html.dark select {
+  background-color: #0f172a;
+  border-color: #334155;
+  color: #f1f5f9;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #64748b;
+}
+
+html.dark thead.bg-slate-50,
+html.dark thead.bg-white {
+  background-color: #0f172a;
+  color: #94a3b8;
+}
+
+html.dark tbody tr:hover {
+  background-color: rgba(30, 41, 59, 0.65);
+}
+
+html.dark ::-webkit-scrollbar-track {
+  background: #0f172a;
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
+/* Keep light-theme contrast on print even while dark mode is enabled */
+@media print {
+  html.dark body,
+  html.dark .bg-white,
+  html.dark .bg-background {
+    background-color: #FFFFFF !important;
+    color: #0F172A !important;
+  }
+}
+
 /* ===== Staff Operations Print Styles ===== */
 @media print {
   body {

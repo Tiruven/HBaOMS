@@ -39,3 +39,61 @@ export function getImageUrl(
   return data?.publicUrl || FALLBACK_IMAGES[fallbackCategory];
 }
 
+/**
+ * Safely parses room gallery_images from Supabase (string[], JSON string, or null).
+ */
+export function parseGalleryImages(raw?: unknown): string[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    return raw.filter((item): item is string => typeof item === "string" && item.trim() !== "");
+  }
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((item): item is string => typeof item === "string" && item.trim() !== "");
+      }
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+/**
+ * Resolves the full ordered, deduplicated list of slide image URLs for a room:
+ * main display photo first (room.image_path || room_type.image_path), then gallery_images.
+ * Always guarantees at least one fallback image URL.
+ */
+export function getRoomGalleryImages(room: {
+  image_path?: string | null;
+  gallery_images?: string[] | string | null;
+  room_type?: { image_path?: string | null } | null;
+}): string[] {
+  const seen = new Set<string>();
+  const urls: string[] = [];
+
+  const mainRaw = room.image_path || room.room_type?.image_path || null;
+  if (mainRaw && mainRaw.trim() !== "") {
+    const resolvedMain = getImageUrl(mainRaw, "room");
+    if (!seen.has(resolvedMain)) {
+      seen.add(resolvedMain);
+      urls.push(resolvedMain);
+    }
+  }
+
+  for (const slidePath of parseGalleryImages(room.gallery_images)) {
+    const resolved = getImageUrl(slidePath, "room");
+    if (!seen.has(resolved)) {
+      seen.add(resolved);
+      urls.push(resolved);
+    }
+  }
+
+  if (urls.length === 0) {
+    urls.push(FALLBACK_IMAGES.room);
+  }
+
+  return urls;
+}
+

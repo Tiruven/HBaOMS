@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { UserButton, useUser } from "@clerk/nextjs";
 import { Bell, Shield, Calendar } from "lucide-react";
 import { Breadcrumbs } from "@/components/admin/Breadcrumbs";
+import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { useStaffRole } from "@/lib/roleContext";
 import { mauritiusToday, formatMauritius } from "@/lib/time";
 
@@ -36,6 +37,9 @@ export const Header: React.FC = () => {
           <Shield className="h-3.5 w-3.5 text-gold-500" />
           <span>{role ? `${role} Verified` : "Staff Access"}</span>
         </div>
+
+        {/* Light / Dark Mode Toggle */}
+        <ThemeToggle />
 
         {/* Notifications Icon */}
         <button

@@ -13,6 +13,7 @@ import {
   ItemRefundCalculation,
 } from "@/lib/pricing";
 import { executeStripeAndDbRefund } from "@/lib/refundHelper";
+import { fetchRefundPolicies } from "@/lib/refundPolicy";
 import { nowInstant } from "@/lib/time";
 import { sendEmail, buildCancellationHtml } from "@/lib/email";
 
@@ -128,11 +129,14 @@ export async function POST(req: Request) {
     const mainPayment = allPayments[0];
     const roomPaid = mainPayment?.payment_amount || 0;
 
+    // Load admin-configured refund policies (falls back to system defaults if table absent)
+    const { policies: customPolicies } = await fetchRefundPolicies(supabase);
+
     // Build item-by-item graduated refund ladder preview
     const items: (ItemRefundCalculation & { name: string; paymentId?: number; stripeSessionId?: string | null })[] = [];
 
     // Room calculation
-    const roomCalc = computeRoomRefund(roomPaid, checkInDate, effectiveHotelInitiated);
+    const roomCalc = computeRoomRefund(roomPaid, checkInDate, effectiveHotelInitiated, customPolicies);
     items.push({
       ...roomCalc,
       name: `Room Reservation (Booking #${parsedBookingId})`,
@@ -144,8 +148,8 @@ export async function POST(req: Request) {
     for (const sb of serviceBookings || []) {
       const isScheduled = sb.service?.service_type === "scheduled";
       const sbCalc = isScheduled
-        ? computeScheduledServiceRefund(sb.sb_id, Number(sb.total_amount) || 0, sb.time_in, sb.sb_status, effectiveHotelInitiated)
-        : computeOnDemandServiceRefund(sb.sb_id, Number(sb.total_amount) || 0, sb.sb_status, effectiveHotelInitiated);
+        ? computeScheduledServiceRefund(sb.sb_id, Number(sb.total_amount) || 0, sb.time_in, sb.sb_status, effectiveHotelInitiated, customPolicies)
+        : computeOnDemandServiceRefund(sb.sb_id, Number(sb.total_amount) || 0, sb.sb_status, effectiveHotelInitiated, customPolicies);
 
       const linkedPayment = allPayments.find((p) => (p.payment_id || p.pay_id) === sb.payment_id) || mainPayment;
       items.push({
@@ -164,7 +168,8 @@ export async function POST(req: Request) {
         Number(tb.total_amount) || 0,
         departureTime,
         tb.tb_status || "Pending",
-        effectiveHotelInitiated
+        effectiveHotelInitiated,
+        customPolicies
       );
 
       const linkedPayment = allPayments.find((p) => (p.payment_id || p.pay_id) === tb.payment_id) || mainPayment;

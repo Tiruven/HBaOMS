@@ -152,6 +152,14 @@ export async function POST(req: Request) {
 
       if (existingCust) {
         custId = existingCust.cust_id;
+        const updateFields: Record<string, any> = {};
+        if (metadata.guestNationality) updateFields.nationality = metadata.guestNationality;
+        if (metadata.guestCountry) updateFields.country = metadata.guestCountry;
+        if (metadata.guestContactInfo) updateFields.contact_info = metadata.guestContactInfo;
+        if (metadata.guestPassportNumber) updateFields.passport_number = metadata.guestPassportNumber;
+        if (Object.keys(updateFields).length > 0) {
+          await supabase.from("customer").update(updateFields).eq("cust_id", custId);
+        }
       } else {
         const { data: newCust, error: cErr } = await supabase
           .from("customer")
@@ -164,9 +172,10 @@ export async function POST(req: Request) {
               town: "N/A",
               city: "N/A",
               gender: "M",
-              contact_info: "N/A",
-              nationality: "Mauritian",
-              country: "Mauritius",
+              contact_info: metadata.guestContactInfo || "N/A",
+              nationality: metadata.guestNationality || "Mauritian",
+              country: metadata.guestCountry || "Mauritius",
+              passport_number: metadata.guestPassportNumber || null,
               created_by: "Stripe Webhook",
               date_created: new Date().toISOString(),
             },

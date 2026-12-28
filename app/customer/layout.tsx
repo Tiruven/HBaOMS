@@ -9,6 +9,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { nowInstant } from "@/lib/time";
 import { Hotel, BedDouble, Calendar, User, Sparkles, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/shared/ThemeToggle";
 
 export default function CustomerLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -127,6 +128,7 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
 
           {/* User Button */}
           <div className="flex items-center space-x-3">
+            <ThemeToggle />
             <Button asChild size="sm" className="bg-[#A37836] hover:bg-[#8B6327] text-white rounded-xl gap-1">
               <Link href="/customer/booking/new">
                 <BedDouble className="h-4 w-4" /> Book Room

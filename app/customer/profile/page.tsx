@@ -5,6 +5,7 @@ import React, { useEffect, useState } from "react";
 import { useUser } from "@clerk/nextjs";
 import { supabase } from "@/lib/supabaseClient";
 import { Customer } from "@/lib/types";
+import { CountryNationalityFields } from "@/components/customer/CountryNationalityFields";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -161,18 +162,6 @@ export default function CustomerProfilePage() {
             />
           </div>
           <div className="space-y-2">
-            <Label className="font-bold text-slate-700">Nationality</Label>
-            <Input
-              value={nationality}
-              onChange={(e) => setNationality(e.target.value)}
-              placeholder="e.g. Mauritian / French"
-              className="bg-[#F8F7F4] border-[#E5E2DC]"
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="space-y-2">
             <Label className="font-bold text-slate-700">Passport Number</Label>
             <Input
               value={passportNumber}
@@ -181,15 +170,15 @@ export default function CustomerProfilePage() {
               className="bg-[#F8F7F4] border-[#E5E2DC]"
             />
           </div>
-          <div className="space-y-2">
-            <Label className="font-bold text-slate-700">Country of Residence</Label>
-            <Input
-              value={country}
-              onChange={(e) => setCountry(e.target.value)}
-              placeholder="e.g. Mauritius"
-              className="bg-[#F8F7F4] border-[#E5E2DC]"
-            />
-          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <CountryNationalityFields
+            country={country}
+            nationality={nationality}
+            onCountryChange={setCountry}
+            onNationalityChange={setNationality}
+          />
         </div>
 
         <div className="pt-4 border-t border-slate-100 flex justify-end">

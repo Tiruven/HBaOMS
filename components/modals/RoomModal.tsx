@@ -26,16 +26,19 @@ import {
 import { Room, RoomType, Feature } from "@/lib/types";
 import { AuditFieldsView } from "@/components/shared/AuditFields";
 import { ImageUpload } from "@/components/shared/ImageUpload";
+import { MultiImageUpload } from "@/components/shared/MultiImageUpload";
+import { parseGalleryImages } from "@/lib/imageUtils";
 import { Loader2, AlertCircle, Sparkles } from "lucide-react";
 
 const roomSchema = z.object({
-  room_desc: z.string().trim().min(1, "Room description/number is required").max(500, "Max 500 characters"),
+  room_desc: z.string().trim().min(1, "Room description/number is required").max(2000, "Max 2000 characters"),
   room_status: z.enum(["Available", "Maintenance"], {
     required_error: "Please select a room status",
   }),
   room_type_room_type_id: z.coerce.number().min(1, "Please select a room type"),
   feature_ids: z.array(z.number()).optional(),
   image_path: z.string().nullable().optional(),
+  gallery_images: z.array(z.string()).optional(),
 });
 
 export type RoomFormValues = z.infer<typeof roomSchema>;
@@ -66,6 +69,7 @@ export const RoomModal: React.FC<RoomModalProps> = ({
     handleSubmit,
     control,
     reset,
+    watch,
     formState: { errors },
   } = useForm<RoomFormValues>({
     resolver: zodResolver(roomSchema),
@@ -75,8 +79,11 @@ export const RoomModal: React.FC<RoomModalProps> = ({
       room_type_room_type_id: roomTypes[0]?.room_type_id || 1,
       feature_ids: [],
       image_path: null,
+      gallery_images: [],
     },
   });
+
+  const watchedDesc = watch("room_desc") || "";
 
   useEffect(() => {
     setSubmitError(null);
@@ -91,6 +98,7 @@ export const RoomModal: React.FC<RoomModalProps> = ({
         room_type_room_type_id: initialData.room_type_room_type_id,
         feature_ids: selectedFids,
         image_path: initialData.image_path || null,
+        gallery_images: parseGalleryImages(initialData.gallery_images),
       });
     } else {
       reset({
@@ -99,6 +107,7 @@ export const RoomModal: React.FC<RoomModalProps> = ({
         room_type_room_type_id: roomTypes[0]?.room_type_id || 1,
         feature_ids: [],
         image_path: null,
+        gallery_images: [],
       });
     }
   }, [initialData, roomTypes, reset, isOpen]);
@@ -134,7 +143,7 @@ export const RoomModal: React.FC<RoomModalProps> = ({
         )}
 
         <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-4 py-2">
-          {/* Specific Room Photo (Optional - Falls back to Room Type) */}
+          {/* Main Display Photo (Optional - Falls back to Room Type) */}
           <Controller
             name="image_path"
             control={control}
@@ -144,17 +153,39 @@ export const RoomModal: React.FC<RoomModalProps> = ({
                 onChange={field.onChange}
                 folder="rooms"
                 fallbackCategory="room"
-                label="Room Photo (Optional - defaults to Room Type)"
+                label="Main Display Photo (Card & Cover Slide)"
+                disabled={isLoading}
+              />
+            )}
+          />
+
+          {/* Additional Gallery Slider Photos */}
+          <Controller
+            name="gallery_images"
+            control={control}
+            render={({ field }) => (
+              <MultiImageUpload
+                value={field.value || []}
+                onChange={field.onChange}
+                folder="rooms"
+                maxImages={8}
+                label="Additional Gallery Slider Photos"
                 disabled={isLoading}
               />
             )}
           />
 
           <div className="space-y-2">
-            <Label htmlFor="room_desc">Room Title / Description *</Label>
-            <Input
+            <div className="flex items-center justify-between">
+              <Label htmlFor="room_desc">Room Title / Description *</Label>
+              <span className="text-[11px] text-slate-400">{watchedDesc.length}/2000</span>
+            </div>
+            <textarea
               id="room_desc"
-              placeholder="e.g. Room 101 - Floor 1 Ocean Side"
+              rows={3}
+              maxLength={2000}
+              placeholder="e.g. Room 101 - Oceanfront suite with private terrace, panoramic lagoon view, king bed, and rain shower..."
+              className="flex w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-500 disabled:cursor-not-allowed disabled:opacity-50"
               {...register("room_desc")}
             />
             {errors.room_desc && (

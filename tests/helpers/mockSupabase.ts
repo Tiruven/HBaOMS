@@ -140,6 +140,11 @@ export function createMockSupabase(options: MockSupabaseOptions = {}) {
         payload = Array.isArray(rows) ? rows : [rows];
         return builder;
       },
+      upsert(rows: any | any[]) {
+        op = "insert";
+        payload = Array.isArray(rows) ? rows : [rows];
+        return builder;
+      },
       update(patch: Record<string, any>) {
         op = "update";
         payload = patch;

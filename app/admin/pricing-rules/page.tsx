@@ -34,10 +34,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Search, Trash2, Edit, Tag, AlertTriangle, RotateCcw, CheckCircle2 } from "lucide-react";
+import { Plus, Search, Trash2, Edit, Tag, AlertTriangle, RotateCcw, CheckCircle2, Percent } from "lucide-react";
+import { RefundRatesPanel } from "@/components/admin/RefundRatesPanel";
 
 export default function PricingRulesPage() {
   const { user } = useUser();
+  const [activeTab, setActiveTab] = useState<"pricing" | "refunds">("pricing");
   const [rules, setRules] = useState<PricingRule[]>([]);
   const [roomTypes, setRoomTypes] = useState<RoomType[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -266,14 +268,46 @@ export default function PricingRulesPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
         <div>
-          <h1 className="text-2xl font-bold text-navy-900">Dynamic Pricing Rules</h1>
-          <p className="text-slate-500 text-sm">Configure seasonal price multipliers (+30%, -20%) and date range overrides.</p>
+          <h1 className="text-2xl font-bold text-navy-900">Pricing Rules &amp; Refund Rates</h1>
+          <p className="text-slate-500 text-sm">Configure seasonal price multipliers (+30%, -20%) and cancellation refund tiers.</p>
         </div>
-        <Button onClick={handleOpenAdd} variant="gold" className="gap-2">
-          <Plus className="h-4 w-4" /> Add Pricing Rule
-        </Button>
+        {activeTab === "pricing" && (
+          <Button onClick={handleOpenAdd} variant="gold" className="gap-2">
+            <Plus className="h-4 w-4" /> Add Pricing Rule
+          </Button>
+        )}
       </div>
 
+      {/* Tab Switcher */}
+      <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+        <button
+          type="button"
+          onClick={() => setActiveTab("pricing")}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition ${
+            activeTab === "pricing"
+              ? "bg-navy-900 text-white shadow-sm"
+              : "text-slate-600 hover:bg-slate-50"
+          }`}
+        >
+          <Tag className="h-3.5 w-3.5" /> Seasonal Rate Overrides
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("refunds")}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition ${
+            activeTab === "refunds"
+              ? "bg-navy-900 text-white shadow-sm"
+              : "text-slate-600 hover:bg-slate-50"
+          }`}
+        >
+          <Percent className="h-3.5 w-3.5" /> Cancellation Refund Rates
+        </button>
+      </div>
+
+      {activeTab === "refunds" ? (
+        <RefundRatesPanel />
+      ) : (
+      <>
       <div className="relative max-w-md">
         <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
         <Input
@@ -547,6 +581,8 @@ export default function PricingRulesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      </>
+      )}
     </div>
   );
 }

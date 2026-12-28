@@ -400,7 +400,7 @@ describe("Structured Component Tests - Customer, Staff UI Kit & Zod Modals", () 
     await waitFor(() => {
       expect(screen.getByText(/Room description\/number is required/i)).toBeInTheDocument();
     });
-    fireEvent.change(document.querySelector('input[name="room_desc"]')!, { target: { value: "Room 201" } });
+    fireEvent.change(document.querySelector('textarea[name="room_desc"]')!, { target: { value: "Room 201" } });
     fireEvent.submit(screen.getByRole("button", { name: /Save Room/i }).closest("form")!);
     await waitFor(() => expect(onRoomSubmit).toHaveBeenCalledTimes(1));
   });

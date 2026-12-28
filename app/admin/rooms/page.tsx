@@ -6,7 +6,7 @@ import { DeleteDialog } from "@/components/shared/DeleteDialog";
 import { RoomModal } from "@/components/modals/RoomModal";
 import { Room, RoomType, Feature } from "@/lib/types";
 import { formatDate, formatCurrency } from "@/lib/utils";
-import { getImageUrl } from "@/lib/imageUtils";
+import { getImageUrl, parseGalleryImages } from "@/lib/imageUtils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Pencil, Trash2 } from "lucide-react";
@@ -79,10 +79,12 @@ export default function RoomsPage() {
     room_type_room_type_id: number;
     feature_ids?: number[];
     image_path?: string | null;
+    gallery_images?: string[];
   }) => {
     setIsLoading(true);
     const now = new Date().toISOString();
     const trimmedDesc = values.room_desc.trim();
+    const galleryImages = parseGalleryImages(values.gallery_images);
 
     // 1. Client-side duplicate check (case-insensitive & trimmed)
     const isDuplicate = rooms.some((r) => {
@@ -108,10 +110,26 @@ export default function RoomsPage() {
             room_status: values.room_status,
             room_type_room_type_id: values.room_type_room_type_id,
             image_path: values.image_path || null,
+            gallery_images: galleryImages,
             updated_by_: currentUserEmail,
             date_updated: now,
           })
           .eq("room_id", selectedRoom.room_id);
+
+        if (error && error.message?.includes("gallery_images")) {
+          const retry = await supabase
+            .from("room")
+            .update({
+              room_desc: trimmedDesc,
+              room_status: values.room_status,
+              room_type_room_type_id: values.room_type_room_type_id,
+              image_path: values.image_path || null,
+              updated_by_: currentUserEmail,
+              date_updated: now,
+            })
+            .eq("room_id", selectedRoom.room_id);
+          error = retry.error;
+        }
 
         if (error && error.message?.includes("image_path")) {
           const retry = await supabase
@@ -167,11 +185,30 @@ export default function RoomsPage() {
               room_status: values.room_status,
               room_type_room_type_id: values.room_type_room_type_id,
               image_path: values.image_path || null,
+              gallery_images: galleryImages,
               created_by: currentUserEmail,
               date_created: now,
             },
           ])
           .select();
+
+        if (error && error.message?.includes("gallery_images")) {
+          const retry = await supabase
+            .from("room")
+            .insert([
+              {
+                room_desc: trimmedDesc,
+                room_status: values.room_status,
+                room_type_room_type_id: values.room_type_room_type_id,
+                image_path: values.image_path || null,
+                created_by: currentUserEmail,
+                date_created: now,
+              },
+            ])
+            .select();
+          data = retry.data;
+          error = retry.error;
+        }
 
         if (error && error.message?.includes("image_path")) {
           const retry = await supabase
@@ -232,6 +269,16 @@ export default function RoomsPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ image_path: selectedRoom.image_path }),
         }).catch((e) => console.warn("Failed to delete storage image on room delete:", e));
+      }
+
+      for (const slidePath of parseGalleryImages(selectedRoom.gallery_images)) {
+        if (!slidePath.startsWith("http")) {
+          fetch("/api/upload", {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ image_path: slidePath }),
+          }).catch((e) => console.warn("Failed to delete gallery image on room delete:", e));
+        }
       }
 
       await supabase.from("room").delete().eq("room_id", selectedRoom.room_id);

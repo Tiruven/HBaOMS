@@ -253,6 +253,11 @@ export async function POST(req: Request) {
     const numAdults = Number(meta.numAdults) || 1;
     const numChildren = Number(meta.numChildren) || 0;
 
+    const guestNationality = meta.guestNationality || "Mauritian";
+    const guestCountry = meta.guestCountry || "Mauritius";
+    const guestContactInfo = meta.guestContactInfo || "N/A";
+    const guestPassportNumber = meta.guestPassportNumber || null;
+
     // Get or create customer record
     let custId: number;
     const { data: existingCust } = await supabase
@@ -263,6 +268,15 @@ export async function POST(req: Request) {
 
     if (existingCust) {
       custId = existingCust.cust_id;
+      // Persist latest guest residence/nationality/passport details for future bookings
+      const updateFields: Record<string, any> = {};
+      if (meta.guestNationality) updateFields.nationality = meta.guestNationality;
+      if (meta.guestCountry) updateFields.country = meta.guestCountry;
+      if (meta.guestContactInfo) updateFields.contact_info = meta.guestContactInfo;
+      if (meta.guestPassportNumber) updateFields.passport_number = meta.guestPassportNumber;
+      if (Object.keys(updateFields).length > 0) {
+        await supabase.from("customer").update(updateFields).eq("cust_id", custId);
+      }
     } else {
       const { data: newCust, error: cErr } = await supabase
         .from("customer")
@@ -275,9 +289,10 @@ export async function POST(req: Request) {
             town: "N/A",
             city: "N/A",
             gender: "M",
-            contact_info: "N/A",
-            nationality: "Mauritian",
-            country: "Mauritius",
+            contact_info: guestContactInfo,
+            nationality: guestNationality,
+            country: guestCountry,
+            passport_number: guestPassportNumber,
             created_by: "Stripe",
             date_created: new Date().toISOString(),
           },

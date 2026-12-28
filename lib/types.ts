@@ -32,6 +32,26 @@ export interface Room extends AuditFields {
   room_type?: RoomType;
   room_feature?: { feature: Feature }[];
   image_path?: string | null;
+  gallery_images?: string[] | null;
+}
+
+export type RefundPolicyCategory =
+  | "room"
+  | "scheduled_service"
+  | "trip"
+  | "on_demand_service";
+
+export interface RefundPolicyRule {
+  policy_id?: number;
+  item_category: RefundPolicyCategory;
+  tier_key: string;
+  tier_label: string;
+  min_threshold: number;
+  threshold_unit: "days" | "hours" | "status";
+  refund_percent: number;
+  sort_order: number;
+  updated_by_?: string | null;
+  date_updated?: string | null;
 }
 
 export interface Service extends AuditFields {

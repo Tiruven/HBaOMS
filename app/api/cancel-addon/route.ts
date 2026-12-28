@@ -10,6 +10,7 @@ import {
   ItemRefundCalculation,
 } from "@/lib/pricing";
 import { executeStripeAndDbRefund } from "@/lib/refundHelper";
+import { fetchRefundPolicies } from "@/lib/refundPolicy";
 import { nowInstant } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +38,7 @@ export async function POST(req: Request) {
 
     const bId = Number(bookingId);
     const now = nowInstant();
+    const { policies: customPolicies } = await fetchRefundPolicies(supabase);
 
     if (itemType === "service") {
       const { data: sb, error: sbErr } = await supabase
@@ -57,8 +59,8 @@ export async function POST(req: Request) {
       const isScheduled = sb.service?.service_type === "scheduled";
       const totalPaid = Number(sb.total_amount) || 0;
       const refundCalc: ItemRefundCalculation = isScheduled
-        ? computeScheduledServiceRefund(sb.sb_id, totalPaid, sb.time_in, sb.sb_status, isHotelInitiated)
-        : computeOnDemandServiceRefund(sb.sb_id, totalPaid, sb.sb_status, isHotelInitiated);
+        ? computeScheduledServiceRefund(sb.sb_id, totalPaid, sb.time_in, sb.sb_status, isHotelInitiated, customPolicies)
+        : computeOnDemandServiceRefund(sb.sb_id, totalPaid, sb.sb_status, isHotelInitiated, customPolicies);
 
       if (previewOnly) {
         return NextResponse.json({
@@ -130,7 +132,8 @@ export async function POST(req: Request) {
         totalPaid,
         departureTime,
         tb.tb_status || "Pending",
-        isHotelInitiated
+        isHotelInitiated,
+        customPolicies
       );
 
       if (previewOnly) {

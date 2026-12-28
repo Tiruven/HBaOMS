@@ -2,6 +2,8 @@
 // Shared pricing, VAT, and graduated cancellation refund ladders for HBaOMS (v5.1).
 
 import { getDaysUntil, getHoursUntil } from "@/lib/timeUtils";
+import { resolveTierRefund } from "@/lib/refundPolicy";
+import type { RefundPolicyRule } from "@/lib/types";
 
 export const VAT_RATE = 0.15;
 
@@ -75,7 +77,8 @@ export interface ItemRefundCalculation {
 export function computeRoomRefund(
   totalPaid: number,
   checkInDate: string,
-  isHotelInitiated: boolean = false
+  isHotelInitiated: boolean = false,
+  customPolicies?: RefundPolicyRule[]
 ): ItemRefundCalculation {
   if (isHotelInitiated) {
     const refundAmount = Math.round(totalPaid * 100) / 100;
@@ -94,8 +97,14 @@ export function computeRoomRefund(
   let refundPercent = 0;
   let explanation = "";
 
-  // Room cancellation ladder: >= 7d (100%), 3-6d (50%), <= 2d (0%)
-  if (daysUntilCheckIn >= 7) {
+  const matchedTier = customPolicies
+    ? resolveTierRefund(customPolicies, "room", daysUntilCheckIn)
+    : null;
+
+  if (matchedTier) {
+    refundPercent = matchedTier.refund_percent;
+    explanation = `${refundPercent}% refund (${matchedTier.tier_label}).`;
+  } else if (daysUntilCheckIn >= 7) {
     refundPercent = 100;
     explanation = "100% refund (cancelled 7 or more days prior to check-in).";
   } else if (daysUntilCheckIn >= 3) {
@@ -125,7 +134,8 @@ export function computeScheduledServiceRefund(
   totalPaid: number,
   timeIn: string,
   currentStatus: string,
-  isHotelInitiated: boolean = false
+  isHotelInitiated: boolean = false,
+  customPolicies?: RefundPolicyRule[]
 ): ItemRefundCalculation {
   if (currentStatus === "In Progress" || currentStatus === "Completed") {
     return {
@@ -156,8 +166,14 @@ export function computeScheduledServiceRefund(
   let refundPercent = 0;
   let explanation = "";
 
-  // Scheduled service ladder: >= 48h (100%), 24-47.9h (50%), < 24h (0%)
-  if (hoursUntilStart >= 48) {
+  const matchedTier = customPolicies
+    ? resolveTierRefund(customPolicies, "scheduled_service", hoursUntilStart)
+    : null;
+
+  if (matchedTier) {
+    refundPercent = matchedTier.refund_percent;
+    explanation = `${refundPercent}% refund (${matchedTier.tier_label}).`;
+  } else if (hoursUntilStart >= 48) {
     refundPercent = 100;
     explanation = "100% refund (cancelled 48+ hours before slot start).";
   } else if (hoursUntilStart >= 24) {
@@ -184,7 +200,8 @@ export function computeOnDemandServiceRefund(
   serviceBookingId: number,
   totalPaid: number,
   currentStatus: string,
-  isHotelInitiated: boolean = false
+  isHotelInitiated: boolean = false,
+  customPolicies?: RefundPolicyRule[]
 ): ItemRefundCalculation {
   if (currentStatus === "In Progress" || currentStatus === "Completed") {
     return {
@@ -198,7 +215,7 @@ export function computeOnDemandServiceRefund(
     };
   }
 
-  if (isHotelInitiated || currentStatus === "Pending") {
+  if (isHotelInitiated) {
     const refundAmount = Math.round(totalPaid * 100) / 100;
     return {
       itemType: "service",
@@ -207,7 +224,26 @@ export function computeOnDemandServiceRefund(
       refundPercent: 100,
       refundAmount,
       vatAmount: extractVatPortion(refundAmount),
-      explanation: "100% refund (cancelled before service started).",
+      explanation: "Hotel-initiated cancellation: 100% full refund.",
+    };
+  }
+
+  if (currentStatus === "Pending") {
+    const matchedTier = customPolicies
+      ? resolveTierRefund(customPolicies, "on_demand_service", 0)
+      : null;
+    const refundPercent = matchedTier ? matchedTier.refund_percent : 100;
+    const refundAmount = Math.round((totalPaid * (refundPercent / 100)) * 100) / 100;
+    return {
+      itemType: "service",
+      itemId: serviceBookingId,
+      originalAmount: totalPaid,
+      refundPercent,
+      refundAmount,
+      vatAmount: extractVatPortion(refundAmount),
+      explanation: matchedTier
+        ? `${refundPercent}% refund (${matchedTier.tier_label}).`
+        : "100% refund (cancelled before service started).",
     };
   }
 
@@ -227,7 +263,8 @@ export function computeTripRefund(
   totalPaid: number,
   departureTime: string,
   currentStatus: string,
-  isHotelInitiated: boolean = false
+  isHotelInitiated: boolean = false,
+  customPolicies?: RefundPolicyRule[]
 ): ItemRefundCalculation {
   if (currentStatus === "In Progress" || currentStatus === "Completed") {
     return {
@@ -258,8 +295,14 @@ export function computeTripRefund(
   let refundPercent = 0;
   let explanation = "";
 
-  // Trip cancellation ladder: >= 48h (100%), 24-47.9h (50%), < 24h (0%)
-  if (hoursUntilDeparture >= 48) {
+  const matchedTier = customPolicies
+    ? resolveTierRefund(customPolicies, "trip", hoursUntilDeparture)
+    : null;
+
+  if (matchedTier) {
+    refundPercent = matchedTier.refund_percent;
+    explanation = `${refundPercent}% refund (${matchedTier.tier_label}).`;
+  } else if (hoursUntilDeparture >= 48) {
     refundPercent = 100;
     explanation = "100% refund (cancelled 48+ hours before departure).";
   } else if (hoursUntilDeparture >= 24) {
@@ -295,6 +338,7 @@ export function computeBookingCancellationPreview({
   serviceBookings = [],
   tripBookings = [],
   isHotelInitiated = false,
+  customPolicies,
 }: {
   roomAmountPaid: number;
   checkInDate: string;
@@ -312,26 +356,27 @@ export function computeBookingCancellationPreview({
     tb_status?: string;
   }>;
   isHotelInitiated?: boolean;
+  customPolicies?: RefundPolicyRule[];
 }): BookingCancellationPreview {
   const items: ItemRefundCalculation[] = [];
 
   // 1. Room calculation
-  items.push(computeRoomRefund(roomAmountPaid, checkInDate, isHotelInitiated));
+  items.push(computeRoomRefund(roomAmountPaid, checkInDate, isHotelInitiated, customPolicies));
 
   // 2. Service bookings calculation
   for (const serviceBooking of serviceBookings) {
     if (serviceBooking.sb_status === "Cancelled") continue;
     if (serviceBooking.service_type === "on_demand" || !serviceBooking.time_in) {
-      items.push(computeOnDemandServiceRefund(serviceBooking.sb_id, serviceBooking.total_amount, serviceBooking.sb_status, isHotelInitiated));
+      items.push(computeOnDemandServiceRefund(serviceBooking.sb_id, serviceBooking.total_amount, serviceBooking.sb_status, isHotelInitiated, customPolicies));
     } else {
-      items.push(computeScheduledServiceRefund(serviceBooking.sb_id, serviceBooking.total_amount, serviceBooking.time_in, serviceBooking.sb_status, isHotelInitiated));
+      items.push(computeScheduledServiceRefund(serviceBooking.sb_id, serviceBooking.total_amount, serviceBooking.time_in, serviceBooking.sb_status, isHotelInitiated, customPolicies));
     }
   }
 
   // 3. Trip bookings calculation
   for (const tripBooking of tripBookings) {
     if (tripBooking.tb_status === "Cancelled") continue;
-    items.push(computeTripRefund(tripBooking.trip_trip_id, tripBooking.total_amount, tripBooking.start_time || "", tripBooking.tb_status || "Pending", isHotelInitiated));
+    items.push(computeTripRefund(tripBooking.trip_trip_id, tripBooking.total_amount, tripBooking.start_time || "", tripBooking.tb_status || "Pending", isHotelInitiated, customPolicies));
   }
 
   const totalPaid = items.reduce((sum, item) => sum + item.originalAmount, 0);

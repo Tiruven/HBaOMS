@@ -11,6 +11,7 @@ import { isRoomAvailableForDates, getEffectiveRoomPrice, OccupiedStay } from "@/
 import { validateStayDates } from "@/lib/searchValidation";
 import { getRoomReadiness, RoomReadinessMaintInput } from "@/lib/roomReadiness";
 import { RoomCard } from "@/components/customer/RoomCard";
+import { RoomDetailsModal } from "@/components/customer/RoomDetailsModal";
 import { SkeletonCard } from "@/components/shared/SkeletonCard";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -52,6 +53,7 @@ export default function CustomerRoomsPage() {
   const [occupiedStays, setOccupiedStays] = useState<OccupiedStay[]>([]);
   const [openMaintByRoom, setOpenMaintByRoom] = useState<Record<number, RoomReadinessMaintInput[]>>({});
   const [loading, setLoading] = useState<boolean>(true);
+  const [detailsRoom, setDetailsRoom] = useState<Room | null>(null);
 
   // Filters from URL or Defaults
   // Default: NO date constraints unless user picks dates
@@ -873,6 +875,7 @@ export default function CustomerRoomsPage() {
                       rateOverride={activeRule?.rate_override}
                       overrideReason={activeRule?.reason}
                       onSelect={handleSelectRoom}
+                      onViewDetails={setDetailsRoom}
                     />
                   </div>
                 );
@@ -881,6 +884,27 @@ export default function CustomerRoomsPage() {
           )}
         </div>
       </div>
+
+      {/* Room Details Popup (Booking.com-style slider) */}
+      <RoomDetailsModal
+        room={detailsRoom}
+        isOpen={Boolean(detailsRoom)}
+        onClose={() => setDetailsRoom(null)}
+        onSelect={(room) => {
+          setDetailsRoom(null);
+          handleSelectRoom(room);
+        }}
+        rateOverride={
+          detailsRoom
+            ? getEffectiveRoomPrice(detailsRoom, checkInDate, checkOutDate, pricingRules).activeRule?.rate_override
+            : undefined
+        }
+        overrideReason={
+          detailsRoom
+            ? getEffectiveRoomPrice(detailsRoom, checkInDate, checkOutDate, pricingRules).activeRule?.reason
+            : undefined
+        }
+      />
     </div>
   );
 }

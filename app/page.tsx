@@ -7,9 +7,11 @@ import { useAuth } from "@clerk/nextjs";
 import { supabase } from "@/lib/supabaseClient";
 import { Room, Service, Tour, RoomType, Feature, PricingRule } from "@/lib/types";
 import { formatCurrency } from "@/lib/utils";
-import { getImageUrl } from "@/lib/imageUtils";
+import { getImageUrl, getRoomGalleryImages } from "@/lib/imageUtils";
 import { mauritiusToday } from "@/lib/time";
 import { isRoomAvailableForDates, getEffectiveRoomPrice, OccupiedStay } from "@/lib/searchUtils";
+import { RoomDetailsModal } from "@/components/customer/RoomDetailsModal";
+import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -43,6 +45,8 @@ import {
   Search,
   SlidersHorizontal,
   RefreshCw,
+  Eye,
+  Images,
 } from "lucide-react";
 
 // ============================================================
@@ -127,6 +131,7 @@ function Navbar({ isSignedIn }: { isSignedIn: boolean | undefined }) {
 
         {/* CTA */}
         <div className="flex items-center space-x-3">
+          <ThemeToggle variant="transparent" />
           {isSignedIn ? (
             <Button
               asChild
@@ -204,6 +209,7 @@ export default function LandingPage() {
   const [tours, setTours] = useState<Tour[]>([]);
   const [counts, setCounts] = useState({ rooms: 0, types: 0, services: 0, tours: 0 });
   const [loading, setLoading] = useState(true);
+  const [detailsRoom, setDetailsRoom] = useState<Room | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   // Filter State on Landing Page
@@ -675,12 +681,22 @@ export default function LandingPage() {
                 pricingRules
               );
               const imgSrc = getImageUrl(room.image_path || room.room_type?.image_path, "room");
+              const photoCount = getRoomGalleryImages(room).length;
               const targetHref = getRoomBookingHref(room);
 
               return (
                 <div
                   key={room.room_id}
-                  className="card-lift bg-white rounded-2xl border border-[#E5E2DC] overflow-hidden shadow-sm flex flex-col justify-between"
+                  onClick={() => setDetailsRoom(room)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setDetailsRoom(room);
+                    }
+                  }}
+                  className="card-lift cursor-pointer bg-white rounded-2xl border border-[#E5E2DC] overflow-hidden shadow-sm flex flex-col justify-between"
                 >
                   <div>
                     {/* Photo */}
@@ -697,6 +713,11 @@ export default function LandingPage() {
                       <Badge className="absolute top-3 right-3 bg-[#A37836] text-white border-0 font-medium">
                         {type}
                       </Badge>
+                      {photoCount > 1 && (
+                        <div className="absolute bottom-2.5 right-2.5 bg-black/70 backdrop-blur-sm text-white text-[10px] font-semibold px-2 py-0.5 rounded-full inline-flex items-center gap-1">
+                          <Images className="h-3 w-3" /> {photoCount} photos
+                        </div>
+                      )}
                     </div>
 
                     {/* Content */}
@@ -765,15 +786,30 @@ export default function LandingPage() {
                         </Badge>
                       )}
                     </div>
-                    <Button
-                      asChild
-                      size="sm"
-                      className="shrink-0 bg-[#A37836] hover:bg-[#8B6327] text-white rounded-xl gap-1 text-xs px-3.5 py-2 font-semibold"
-                    >
-                      <Link href={targetHref}>
-                        Select Room <ArrowRight className="h-3.5 w-3.5" />
-                      </Link>
-                    </Button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDetailsRoom(room);
+                        }}
+                        className="rounded-xl gap-1 text-xs px-2.5 py-2 font-semibold border-[#E5E2DC] text-slate-700 hover:bg-[#F4EFE6]"
+                      >
+                        <Eye className="h-3.5 w-3.5" /> View
+                      </Button>
+                      <Button
+                        asChild
+                        size="sm"
+                        onClick={(e) => e.stopPropagation()}
+                        className="shrink-0 bg-[#A37836] hover:bg-[#8B6327] text-white rounded-xl gap-1 text-xs px-3.5 py-2 font-semibold"
+                      >
+                        <Link href={targetHref}>
+                          Select Room <ArrowRight className="h-3.5 w-3.5" />
+                        </Link>
+                      </Button>
+                    </div>
                   </div>
                 </div>
               );
@@ -1091,6 +1127,29 @@ export default function LandingPage() {
 
       {/* Sticky Booking Bar */}
       <BookingBar isSignedIn={isSignedIn} />
+
+      {/* Room Details Popup (Booking.com-style slider) */}
+      <RoomDetailsModal
+        room={detailsRoom}
+        isOpen={Boolean(detailsRoom)}
+        onClose={() => setDetailsRoom(null)}
+        onSelect={(room) => {
+          const href = getRoomBookingHref(room);
+          setDetailsRoom(null);
+          window.location.href = href;
+        }}
+        rateOverride={
+          detailsRoom
+            ? getEffectiveRoomPrice(detailsRoom, checkInDate, checkOutDate, pricingRules).activeRule?.rate_override
+            : undefined
+        }
+        overrideReason={
+          detailsRoom
+            ? getEffectiveRoomPrice(detailsRoom, checkInDate, checkOutDate, pricingRules).activeRule?.reason
+            : undefined
+        }
+        selectLabel={isSignedIn ? "Select & Book Room" : "Sign Up to Book"}
+      />
     </div>
   );
 }

@@ -4,14 +4,15 @@ import { Room } from "@/lib/types";
 import { PricingBadge } from "./PricingBadge";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { getImageUrl } from "@/lib/imageUtils";
-import { Users, Maximize2, Sparkles, Check } from "lucide-react";
+import { getImageUrl, getRoomGalleryImages } from "@/lib/imageUtils";
+import { Users, Maximize2, Sparkles, Check, Eye, Images } from "lucide-react";
 
 interface RoomCardProps {
   room: Room;
   rateOverride?: number | null;
   overrideReason?: string | null;
   onSelect?: (room: Room) => void;
+  onViewDetails?: (room: Room) => void;
   isSelected?: boolean;
 }
 
@@ -20,6 +21,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({
   rateOverride,
   overrideReason,
   onSelect,
+  onViewDetails,
   isSelected,
 }) => {
   const roomTypeName = room.room_type?.type || "Standard Room";
@@ -30,10 +32,26 @@ export const RoomCard: React.FC<RoomCardProps> = ({
 
   // Resolve custom uploaded photo (from room or room_type) or fallback
   const imageUrl = getImageUrl(room.image_path || room.room_type?.image_path, "room");
+  const photoCount = getRoomGalleryImages(room).length;
 
   return (
     <div
-      className={`bg-white rounded-2xl border transition-all duration-300 overflow-hidden flex flex-col justify-between shadow-sm hover:shadow-xl ${
+      onClick={() => onViewDetails?.(room)}
+      role={onViewDetails ? "button" : undefined}
+      tabIndex={onViewDetails ? 0 : undefined}
+      onKeyDown={
+        onViewDetails
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onViewDetails(room);
+              }
+            }
+          : undefined
+      }
+      className={`group bg-white rounded-2xl border transition-all duration-300 overflow-hidden flex flex-col justify-between shadow-sm hover:shadow-xl ${
+        onViewDetails ? "cursor-pointer" : ""
+      } ${
         isSelected ? "border-[#A37836] ring-2 ring-[#A37836]" : "border-[#E5E2DC] hover:border-[#A37836]/50"
       }`}
     >
@@ -53,6 +71,11 @@ export const RoomCard: React.FC<RoomCardProps> = ({
               {roomTypeName}
             </Badge>
           </div>
+          {photoCount > 1 && (
+            <div className="absolute bottom-2.5 right-2.5 bg-black/70 backdrop-blur-sm text-white text-[10px] font-semibold px-2 py-0.5 rounded-full inline-flex items-center gap-1">
+              <Images className="h-3 w-3" /> {photoCount} photos
+            </div>
+          )}
         </div>
 
         {/* Card Content */}
@@ -102,28 +125,47 @@ export const RoomCard: React.FC<RoomCardProps> = ({
       </div>
 
       {/* Footer Pricing & CTA */}
-      <div className="p-5 pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
+      <div className="p-5 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
         <div className="min-w-0 flex-1">
           <PricingBadge basePrice={basePrice} rateOverride={rateOverride} reason={overrideReason} />
         </div>
-        {onSelect && (
-          <Button
-            onClick={() => onSelect(room)}
-            className={`shrink-0 gap-1.5 text-xs px-3.5 py-2 h-9 font-semibold rounded-xl ${
-              isSelected
-                ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                : "bg-[#A37836] hover:bg-[#8B6327] text-white"
-            }`}
-          >
-            {isSelected ? (
-              <>
-                <Check className="h-4 w-4" /> Selected
-              </>
-            ) : (
-              "Select Room"
-            )}
-          </Button>
-        )}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {onViewDetails && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={(e) => {
+                e.stopPropagation();
+                onViewDetails(room);
+              }}
+              className="gap-1 text-xs px-2.5 py-2 h-9 font-semibold rounded-xl border-[#E5E2DC] text-slate-700 hover:bg-[#F4EFE6]"
+            >
+              <Eye className="h-3.5 w-3.5" /> View
+            </Button>
+          )}
+          {onSelect && (
+            <Button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelect(room);
+              }}
+              className={`shrink-0 gap-1.5 text-xs px-3.5 py-2 h-9 font-semibold rounded-xl ${
+                isSelected
+                  ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                  : "bg-[#A37836] hover:bg-[#8B6327] text-white"
+              }`}
+            >
+              {isSelected ? (
+                <>
+                  <Check className="h-4 w-4" /> Selected
+                </>
+              ) : (
+                "Select Room"
+              )}
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );
