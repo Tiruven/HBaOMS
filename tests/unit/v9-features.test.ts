@@ -10,8 +10,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { parseGalleryImages, getRoomGalleryImages, FALLBACK_IMAGES } from "@/lib/imageUtils";
 import {
   COUNTRY_NATIONALITY_LIST,
+  ALL_COUNTRIES,
+  ALL_NATIONALITIES,
   getNationalityForCountry,
-  getCountryForNationality,
+  isPassportRequired,
+  validateGuestPassport,
 } from "@/lib/countries";
 import {
   DEFAULT_REFUND_POLICIES,
@@ -19,6 +22,8 @@ import {
   applyBulkRefundAdjustment,
   resolveTierRefund,
   fetchRefundPolicies,
+  getCanonicalTierLabel,
+  formatTierWindowHint,
 } from "@/lib/refundPolicy";
 import {
   computeRoomRefund,
@@ -85,20 +90,37 @@ describe("v9 Unit & Integration Tests", () => {
     ]);
   });
 
-  it("lib/countries.ts: bidirectional Country <-> Nationality lookup handles case & unknown values", () => {
-    expect(COUNTRY_NATIONALITY_LIST.length).toBeGreaterThanOrEqual(50);
+  it("lib/countries.ts: full 249 ISO 3166-1 list, Mauritius/Mauritian pinned first, one-way lookup & passport validation", () => {
+    expect(COUNTRY_NATIONALITY_LIST.length).toBe(249);
+    expect(ALL_COUNTRIES.length).toBe(249);
+    expect(ALL_COUNTRIES[0]).toBe("Mauritius");
+    expect(ALL_NATIONALITIES[0]).toBe("Mauritian");
+
+    // Zero duplicate ISO codes, countries, or nationalities
+    expect(new Set(COUNTRY_NATIONALITY_LIST.map((c) => c.code)).size).toBe(249);
+    expect(new Set(ALL_COUNTRIES).size).toBe(249);
+    expect(new Set(ALL_NATIONALITIES).size).toBe(ALL_NATIONALITIES.length);
+
+    // One-way Country -> Nationality lookup
     expect(getNationalityForCountry("Mauritius")).toBe("Mauritian");
     expect(getNationalityForCountry("  france ")).toBe("French");
     expect(getNationalityForCountry("Atlantis")).toBeNull();
     expect(getNationalityForCountry("")).toBeNull();
 
-    expect(getCountryForNationality("Mauritian")).toBe("Mauritius");
-    expect(getCountryForNationality("BRITISH")).toBe("United Kingdom");
-    expect(getCountryForNationality("Unknown")).toBeNull();
-    expect(getCountryForNationality(null)).toBeNull();
+    // Passport validation: Mauritian exempt, non-Mauritian required (5..30 chars)
+    expect(isPassportRequired("Mauritian")).toBe(false);
+    expect(isPassportRequired("  mauritian ")).toBe(false);
+    expect(isPassportRequired("French")).toBe(true);
+    expect(isPassportRequired("")).toBe(true);
+
+    expect(validateGuestPassport("Mauritian", "").valid).toBe(true);
+    expect(validateGuestPassport("French", "").valid).toBe(false);
+    expect(validateGuestPassport("French", "AB12").valid).toBe(false);
+    expect(validateGuestPassport("French", "AB123").valid).toBe(true);
+    expect(validateGuestPassport("French", "A".repeat(31)).valid).toBe(false);
   });
 
-  it("lib/refundPolicy.ts: validates BVA-3 bounds (0..100, non-negative threshold) and bulk adjustments", () => {
+  it("lib/refundPolicy.ts: validates BVA-3 bounds, cross-tier monotonic ordering, tier labels & bulk adjustments", () => {
     expect(validateRefundPolicyRules(DEFAULT_REFUND_POLICIES).valid).toBe(true);
     expect(validateRefundPolicyRules([]).valid).toBe(false);
     expect(validateRefundPolicyRules([{ ...DEFAULT_REFUND_POLICIES[0], tier_key: "" }]).valid).toBe(false);
@@ -114,6 +136,46 @@ describe("v9 Unit & Integration Tests", () => {
 
     // Negative threshold invalid
     expect(validateRefundPolicyRules([{ ...DEFAULT_REFUND_POLICIES[0], min_threshold: -1 }]).valid).toBe(false);
+
+    // Cross-tier threshold inversion (Tier 1 min_threshold <= Tier 2 min_threshold)
+    const invertedThreshold = DEFAULT_REFUND_POLICIES.map((p) =>
+      p.tier_key === "room_high" ? { ...p, min_threshold: 3 } : p
+    );
+    expect(validateRefundPolicyRules(invertedThreshold).valid).toBe(false);
+
+    const invertedThresholdLow = DEFAULT_REFUND_POLICIES.map((p) =>
+      p.tier_key === "trip_mid" ? { ...p, min_threshold: 0 } : p
+    );
+    expect(validateRefundPolicyRules(invertedThresholdLow).valid).toBe(false);
+
+    // Cross-tier refund rate inversion (Tier 1 refund_percent < Tier 2 refund_percent)
+    const invertedRate = DEFAULT_REFUND_POLICIES.map((p) =>
+      p.tier_key === "room_high" ? { ...p, refund_percent: 40 } : p
+    );
+    expect(validateRefundPolicyRules(invertedRate).valid).toBe(false);
+
+    // Valid equal refund rates (Non-Refundable preset: 0/0/0) with valid thresholds
+    const nonRef = applyBulkRefundAdjustment(DEFAULT_REFUND_POLICIES, {
+      scope: "all",
+      mode: "preset",
+      preset: "non_refundable",
+    });
+    expect(validateRefundPolicyRules(nonRef).valid).toBe(true);
+
+    // Clean tier labels & dynamic live window hints
+    expect(getCanonicalTierLabel("room_mid", "3 to 6 days before check-in")).toBe("Standard Notice (Tier 2)");
+    expect(getCanonicalTierLabel("custom_key", "Custom Label")).toBe("Custom Label");
+
+    const roomTiers = DEFAULT_REFUND_POLICIES.filter((p) => p.item_category === "room");
+    expect(formatTierWindowHint(roomTiers[0], roomTiers)).toBe("≥ 7 days");
+    expect(formatTierWindowHint(roomTiers[1], roomTiers)).toBe("3–6 days");
+    expect(formatTierWindowHint(roomTiers[2], roomTiers)).toBe("0–2 days");
+    expect(
+      formatTierWindowHint(
+        DEFAULT_REFUND_POLICIES.find((p) => p.tier_key === "ondemand_pending")!,
+        []
+      )
+    ).toBe("While Pending");
 
     // Bulk preset on rooms only leaves services untouched
     const roomsStrict = applyBulkRefundAdjustment(DEFAULT_REFUND_POLICIES, {
@@ -212,6 +274,20 @@ describe("v9 Unit & Integration Tests", () => {
       })
     );
     expect(badRes.status).toBe(400);
+
+    // PUT inverted tier ordering -> 400
+    const invertedRes = await putRefundPolicies(
+      new Request("http://localhost/api/refund-policies", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rules: DEFAULT_REFUND_POLICIES.map((r) =>
+            r.tier_key === "room_high" ? { ...r, refund_percent: 20 } : r
+          ),
+        }),
+      })
+    );
+    expect(invertedRes.status).toBe(400);
 
     // PUT missing table -> 503
     const missingRes = await putRefundPolicies(

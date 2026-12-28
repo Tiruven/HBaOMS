@@ -14,6 +14,7 @@ import { getRoomReadiness, RoomReadinessMaintInput } from "@/lib/roomReadiness";
 import { StepIndicator } from "@/components/customer/StepIndicator";
 import { PricingBadge } from "@/components/customer/PricingBadge";
 import { CountryNationalityFields } from "@/components/customer/CountryNationalityFields";
+import { isPassportRequired, validateGuestPassport } from "@/lib/countries";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,7 +38,6 @@ import { mauritiusToday, addDaysToMauritiusDate } from "@/lib/time";
 const WIZARD_STEPS = [
   "Select Room",
   "Dates & Board",
-  "Resort Packages",
   "Guest Profile",
   "Review & Pay",
 ];
@@ -67,31 +67,7 @@ function findNextAvailableDates(
   return { checkIn: candInStr, checkOut: nextOutStr };
 }
 
-// Resort packages are price modifiers and experience labels only.
-// They do NOT create service bookings or trips (booked post-confirmation in the portal).
-const RESORT_PACKAGES = [
-  {
-    id: "none",
-    name: "Standard Experience",
-    description: "Standard accommodation with your selected room and dining board plan.",
-    priceAdjustment: 0,
-    badge: "Flexible",
-  },
-  {
-    id: "honeymoon",
-    name: "Honeymoon Escape Experience",
-    description: "Romantic room setup, welcome sparkling wine and special honeymoon privileges.",
-    priceAdjustment: -1500, // Promotional bundle discount
-    badge: "15% Promotional Savings",
-  },
-  {
-    id: "family",
-    name: "Family Adventure Experience",
-    description: "Complimentary kids amenities, early check-in priority and family resort perks.",
-    priceAdjustment: -1000, // Promotional bundle discount
-    badge: "10% Promotional Savings",
-  },
-];
+// Check next available date range for the selected room
 
 export default function BookingWizardPage() {
   const router = useRouter();
@@ -113,7 +89,6 @@ export default function BookingWizardPage() {
   const [boardType, setBoardType] = useState<"RO" | "HB" | "FB">("RO");
   const [numAdults, setNumAdults] = useState<number>(1);
   const [numChildren, setNumChildren] = useState<number>(0);
-  const [selectedPackage, setSelectedPackage] = useState<string>("none");
 
   // Guest Details Form
   const [fname, setFname] = useState<string>("");
@@ -302,11 +277,7 @@ export default function BookingWizardPage() {
   const boardSurchargePerNight = boardType === "HB" ? 1500 : boardType === "FB" ? 3000 : 0;
   const totalRoomCost = (effectiveRoomRate + boardSurchargePerNight) * nights;
 
-  // Package adjustment (discount)
-  const pkg = RESORT_PACKAGES.find((p) => p.id === selectedPackage);
-  const packageAdjustment = pkg ? pkg.priceAdjustment : 0;
-
-  const subtotal = Math.max(0, totalRoomCost + packageAdjustment);
+  const subtotal = Math.max(0, totalRoomCost);
   const vatAmount = calculateVat(subtotal);
   const grandTotal = subtotal + vatAmount;
 
@@ -387,9 +358,15 @@ export default function BookingWizardPage() {
       }
     }
 
-    if (currentStep === 4) {
+    if (currentStep === 3) {
       if (!fname.trim() || !lname.trim() || !email.trim()) {
         setErrorMsg("Please provide your first name, last name, and contact email.");
+        return;
+      }
+
+      const passportCheck = validateGuestPassport(nationality, passportNumber);
+      if (!passportCheck.valid) {
+        setErrorMsg(passportCheck.error || "Passport number is required for non-Mauritian guests.");
         return;
       }
 
@@ -419,7 +396,7 @@ export default function BookingWizardPage() {
       }
     }
 
-    setCurrentStep((prev) => Math.min(prev + 1, 5));
+    setCurrentStep((prev) => Math.min(prev + 1, 4));
   };
 
   const handlePrevStep = () => {
@@ -445,7 +422,7 @@ export default function BookingWizardPage() {
           boardType,
           numAdults,
           numChildren,
-          selectedPackage: selectedPackage !== "none" ? pkg?.name : null,
+          selectedPackage: null,
           totalAmount: grandTotal,
           guestInfo: {
             fname,
@@ -781,82 +758,10 @@ export default function BookingWizardPage() {
         </div>
       )}
 
-      {/* STEP 3: Resort Experience Packages */}
+      {/* STEP 3: Guest Details */}
       {currentStep === 3 && (
         <div className="bg-white p-8 rounded-3xl border border-[#E5E2DC] shadow-sm space-y-6">
-          <div>
-            <h2 className="text-xl font-bold text-[#1A202C] flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-[#A37836]" /> Step 3: Resort Experience Packages
-            </h2>
-            <p className="text-xs text-slate-500 mt-1">
-              Select an optional resort package modifier for special amenities and promotional discounts.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {RESORT_PACKAGES.map((p) => {
-              const isSelected = selectedPackage === p.id;
-              return (
-                <div
-                  key={p.id}
-                  onClick={() => setSelectedPackage(p.id)}
-                  className={`p-5 rounded-2xl border cursor-pointer transition-all flex flex-col justify-between ${
-                    isSelected
-                      ? "border-[#A37836] bg-[#F4EFE6] ring-2 ring-[#A37836]"
-                      : "border-[#E5E2DC] hover:border-[#A37836]/60 bg-white"
-                  }`}
-                >
-                  <div className="space-y-3">
-                    <div className="flex justify-between items-start">
-                      <Badge className="bg-[#A37836] text-white text-[9px] uppercase tracking-wider font-bold">
-                        {p.badge}
-                      </Badge>
-                      {p.priceAdjustment < 0 && (
-                        <span className="font-bold text-emerald-600 text-xs">
-                          {formatCurrency(Math.abs(p.priceAdjustment))} Off
-                        </span>
-                      )}
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-sm text-[#1A202C]">{p.name}</h4>
-                      <p className="text-xs text-slate-500 mt-1 leading-relaxed">{p.description}</p>
-                    </div>
-                  </div>
-
-                  <div className="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#A37836]">
-                      {isSelected ? "✓ Selected" : "Select Package"}
-                    </span>
-                    <input
-                      type="radio"
-                      name="selectedPackage"
-                      checked={isSelected}
-                      onChange={() => setSelectedPackage(p.id)}
-                      className="accent-[#A37836] h-4 w-4"
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Portal Information Banner */}
-          <div className="bg-[#F8F7F4] border border-[#E5E2DC] p-5 rounded-2xl flex items-start gap-3">
-            <Compass className="h-5 w-5 text-[#A37836] shrink-0 mt-0.5" />
-            <div className="text-xs text-slate-600 space-y-1">
-              <span className="font-bold text-[#1A202C] block">Looking to book Spa treatments or Excursions?</span>
-              <p>
-                In accordance with resort policy, individual services (massages, shuttle, buffet) and scheduled catamaran trips can be booked directly through your <strong>Client Portal</strong> once your room is reserved!
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* STEP 4: Guest Details */}
-      {currentStep === 4 && (
-        <div className="bg-white p-8 rounded-3xl border border-[#E5E2DC] shadow-sm space-y-6">
-          <h2 className="text-xl font-bold text-[#1A202C]">Step 4: Guest Details</h2>
+          <h2 className="text-xl font-bold text-[#1A202C]">Step 3: Guest Details</h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
@@ -909,21 +814,36 @@ export default function BookingWizardPage() {
               onNationalityChange={setNationality}
             />
             <div className="space-y-2">
-              <Label className="font-bold text-slate-700">Passport Number</Label>
+              <Label className="font-bold text-slate-700">
+                {isPassportRequired(nationality)
+                  ? "Passport Number *"
+                  : "Passport Number (Optional for Mauritian citizens)"}
+              </Label>
               <Input
                 value={passportNumber}
                 onChange={(e) => setPassportNumber(e.target.value)}
+                placeholder={
+                  isPassportRequired(nationality)
+                    ? "Required for international guests (e.g. N12345678)"
+                    : "Optional for Mauritian residents"
+                }
+                required={isPassportRequired(nationality)}
                 className="bg-[#F8F7F4] border-[#E5E2DC]"
               />
+              {isPassportRequired(nationality) && (
+                <p className="text-[11px] text-amber-700 font-medium">
+                  Required for non-Mauritian guests (minimum 5 characters).
+                </p>
+              )}
             </div>
           </div>
         </div>
       )}
 
-      {/* STEP 5: Review & Checkout */}
-      {currentStep === 5 && (
+      {/* STEP 4: Review & Checkout */}
+      {currentStep === 4 && (
         <div className="bg-white p-8 rounded-3xl border border-[#E5E2DC] shadow-sm space-y-6">
-          <h2 className="text-xl font-bold text-[#1A202C]">Step 5: Review & Stripe Checkout</h2>
+          <h2 className="text-xl font-bold text-[#1A202C]">Step 4: Review & Stripe Checkout</h2>
 
           {/* Itemized Receipt */}
           <div className="space-y-4 bg-[#F8F7F4] p-6 rounded-2xl border border-[#E5E2DC]">
@@ -957,13 +877,6 @@ export default function BookingWizardPage() {
                   <span className="font-bold text-[#1A202C]">
                     {formatCurrency(boardSurchargePerNight * nights)}
                   </span>
-                </div>
-              )}
-
-              {selectedPackage !== "none" && pkg && (
-                <div className="flex justify-between text-emerald-600 font-semibold">
-                  <span>{pkg.name} ({pkg.badge})</span>
-                  <span>{packageAdjustment < 0 ? `-${formatCurrency(Math.abs(packageAdjustment))}` : formatCurrency(packageAdjustment)}</span>
                 </div>
               )}
             </div>
@@ -1020,7 +933,7 @@ export default function BookingWizardPage() {
           <div />
         )}
 
-        {currentStep < 5 && (
+        {currentStep < 4 && (
           <Button onClick={handleNextStep} className="bg-[#A37836] hover:bg-[#8B6327] text-white rounded-xl gap-1">
             Next Step <ChevronRight className="h-4 w-4" />
           </Button>

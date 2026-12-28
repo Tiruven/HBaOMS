@@ -7,6 +7,9 @@ import {
   DEFAULT_REFUND_POLICIES,
   REFUND_PRESETS,
   applyBulkRefundAdjustment,
+  formatTierWindowHint,
+  getCanonicalTierLabel,
+  validateRefundPolicyRules,
   type RefundBulkMode,
   type RefundBulkScope,
   type RefundPresetKey,
@@ -99,7 +102,13 @@ export const RefundRatesPanel: React.FC = () => {
     setSuccessMsg("Loaded default HBaOMS refund rates into draft. Click 'Save All Refund Rates' to persist.");
   };
 
+  const liveValidation = validateRefundPolicyRules(policies);
+
   const handleSaveAll = async () => {
+    if (!liveValidation.valid) {
+      setErrorMsg(liveValidation.error || "Please fix tier ordering errors before saving.");
+      return;
+    }
     setSaving(true);
     setErrorMsg("");
     setSuccessMsg("");
@@ -170,6 +179,16 @@ export const RefundRatesPanel: React.FC = () => {
         <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2 font-semibold">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span>{errorMsg}</span>
+        </div>
+      )}
+
+      {!liveValidation.valid && (
+        <div className="p-3 rounded-xl bg-red-50 border border-red-300 text-red-800 text-xs flex items-start gap-2 font-semibold">
+          <AlertTriangle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
+          <div>
+            <strong className="block font-bold">Invalid Tier Ordering</strong>
+            <span>{liveValidation.error}</span>
+          </div>
         </div>
       )}
 
@@ -275,7 +294,7 @@ export const RefundRatesPanel: React.FC = () => {
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50/70 text-slate-600 uppercase text-[11px] font-bold border-b border-slate-200">
               <tr>
-                <th className="px-4 py-3">Tier Description</th>
+                <th className="px-4 py-3">Tier Name</th>
                 <th className="px-4 py-3 w-44">Min Days Before Check-In</th>
                 <th className="px-4 py-3 w-40">Refund % (0–100)</th>
               </tr>
@@ -283,7 +302,14 @@ export const RefundRatesPanel: React.FC = () => {
             <tbody className="divide-y divide-slate-200">
               {roomTiers.map((tier) => (
                 <tr key={tier.tier_key}>
-                  <td className="px-4 py-3 font-medium text-slate-800">{tier.tier_label}</td>
+                  <td className="px-4 py-3">
+                    <div className="font-semibold text-slate-800">
+                      {getCanonicalTierLabel(tier.tier_key, tier.tier_label)}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      Applies: {formatTierWindowHint(tier, roomTiers)} before check-in
+                    </div>
+                  </td>
                   <td className="px-4 py-3">
                     <Input
                       type="number"
@@ -324,20 +350,31 @@ export const RefundRatesPanel: React.FC = () => {
             <thead className="bg-slate-50/70 text-slate-600 uppercase text-[11px] font-bold border-b border-slate-200">
               <tr>
                 <th className="px-4 py-3 w-44">Category</th>
-                <th className="px-4 py-3">Tier Description</th>
+                <th className="px-4 py-3">Tier Name</th>
                 <th className="px-4 py-3 w-44">Min Hours Before Start</th>
                 <th className="px-4 py-3 w-40">Refund % (0–100)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
-              {serviceTripTiers.map((tier) => (
+              {serviceTripTiers.map((tier) => {
+                const sameCategory = serviceTripTiers.filter(
+                  (t) => t.item_category === tier.item_category
+                );
+                return (
                 <tr key={tier.tier_key}>
                   <td className="px-4 py-3">
                     <Badge variant="outline" className="text-[11px] font-semibold">
                       {categoryLabel(tier.item_category)}
                     </Badge>
                   </td>
-                  <td className="px-4 py-3 font-medium text-slate-800">{tier.tier_label}</td>
+                  <td className="px-4 py-3">
+                    <div className="font-semibold text-slate-800">
+                      {getCanonicalTierLabel(tier.tier_key, tier.tier_label)}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      Applies: {formatTierWindowHint(tier, sameCategory)}
+                    </div>
+                  </td>
                   <td className="px-4 py-3">
                     {tier.threshold_unit === "status" ? (
                       <span className="text-xs text-slate-400 italic">Before service starts</span>
@@ -365,7 +402,8 @@ export const RefundRatesPanel: React.FC = () => {
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -376,7 +414,7 @@ export const RefundRatesPanel: React.FC = () => {
         <Button type="button" variant="outline" onClick={handleResetDefaults} className="gap-1.5">
           <RotateCcw className="h-4 w-4" /> Reset to System Defaults
         </Button>
-        <Button type="button" variant="gold" onClick={handleSaveAll} disabled={saving} className="gap-2">
+        <Button type="button" variant="gold" onClick={handleSaveAll} disabled={saving || !liveValidation.valid} className="gap-2">
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
           {saving ? "Saving..." : "Save All Refund Rates"}
         </Button>

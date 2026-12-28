@@ -13,7 +13,6 @@ import {
 import {
   ALL_COUNTRIES,
   ALL_NATIONALITIES,
-  getCountryForNationality,
   getNationalityForCountry,
 } from "@/lib/countries";
 
@@ -32,7 +31,7 @@ export const CountryNationalityFields: React.FC<CountryNationalityFieldsProps> =
   onNationalityChange,
   triggerClassName = "bg-[#F8F7F4] border-[#E5E2DC]",
 }) => {
-  const [autoFilledField, setAutoFilledField] = useState<"country" | "nationality" | null>(null);
+  const [autoFilledNationality, setAutoFilledNationality] = useState(false);
 
   const countryOptions =
     country && !ALL_COUNTRIES.includes(country)
@@ -44,39 +43,28 @@ export const CountryNationalityFields: React.FC<CountryNationalityFieldsProps> =
       ? [nationality, ...ALL_NATIONALITIES]
       : ALL_NATIONALITIES;
 
+  // One-way sync: selecting Country auto-fills Nationality
   const handleCountryChange = (nextCountry: string) => {
     onCountryChange(nextCountry);
     const pairedNationality = getNationalityForCountry(nextCountry);
     if (pairedNationality) {
       onNationalityChange(pairedNationality);
-      setAutoFilledField("nationality");
+      setAutoFilledNationality(true);
     } else {
-      setAutoFilledField(null);
+      setAutoFilledNationality(false);
     }
   };
 
+  // No reverse sync: selecting Nationality never overwrites Country of Residence
   const handleNationalityChange = (nextNationality: string) => {
     onNationalityChange(nextNationality);
-    const pairedCountry = getCountryForNationality(nextNationality);
-    if (pairedCountry) {
-      onCountryChange(pairedCountry);
-      setAutoFilledField("country");
-    } else {
-      setAutoFilledField(null);
-    }
+    setAutoFilledNationality(false);
   };
 
   return (
     <>
       <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <Label className="font-bold text-slate-700">Country of Residence</Label>
-          {autoFilledField === "country" && (
-            <span className="text-[10px] font-medium text-[#A37836]">
-              Auto-filled • editable
-            </span>
-          )}
-        </div>
+        <Label className="font-bold text-slate-700">Country of Residence</Label>
         <Select value={country || ""} onValueChange={handleCountryChange}>
           <SelectTrigger className={triggerClassName} aria-label="Country of Residence">
             <SelectValue placeholder="Select country..." />
@@ -94,7 +82,7 @@ export const CountryNationalityFields: React.FC<CountryNationalityFieldsProps> =
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
           <Label className="font-bold text-slate-700">Nationality</Label>
-          {autoFilledField === "nationality" && (
+          {autoFilledNationality && (
             <span className="text-[10px] font-medium text-[#A37836]">
               Auto-filled • editable
             </span>

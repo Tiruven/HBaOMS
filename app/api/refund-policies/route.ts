@@ -3,7 +3,11 @@
 
 import { NextResponse } from "next/server";
 import { getServiceSupabase, requireStaffRole } from "@/lib/staffAuth";
-import { fetchRefundPolicies, validateRefundPolicyRules } from "@/lib/refundPolicy";
+import {
+  fetchRefundPolicies,
+  getCanonicalTierLabel,
+  validateRefundPolicyRules,
+} from "@/lib/refundPolicy";
 import { nowInstant } from "@/lib/time";
 import type { RefundPolicyRule } from "@/lib/types";
 
@@ -43,7 +47,7 @@ export async function PUT(req: Request) {
     const upsertRows = rules.map((r) => ({
       item_category: r.item_category,
       tier_key: r.tier_key,
-      tier_label: r.tier_label,
+      tier_label: getCanonicalTierLabel(r.tier_key, r.tier_label),
       min_threshold: r.min_threshold,
       threshold_unit: r.threshold_unit,
       refund_percent: r.refund_percent,

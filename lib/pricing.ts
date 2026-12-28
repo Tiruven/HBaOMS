@@ -2,7 +2,7 @@
 // Shared pricing, VAT, and graduated cancellation refund ladders for HBaOMS (v5.1).
 
 import { getDaysUntil, getHoursUntil } from "@/lib/timeUtils";
-import { resolveTierRefund } from "@/lib/refundPolicy";
+import { getCanonicalTierLabel, resolveTierRefund } from "@/lib/refundPolicy";
 import type { RefundPolicyRule } from "@/lib/types";
 
 export const VAT_RATE = 0.15;
@@ -103,7 +103,10 @@ export function computeRoomRefund(
 
   if (matchedTier) {
     refundPercent = matchedTier.refund_percent;
-    explanation = `${refundPercent}% refund (${matchedTier.tier_label}).`;
+    const tierName = getCanonicalTierLabel(matchedTier.tier_key, matchedTier.tier_label);
+    explanation = matchedTier.min_threshold > 0
+      ? `${refundPercent}% refund (${tierName} — ${matchedTier.min_threshold}+ ${matchedTier.threshold_unit}).`
+      : `${refundPercent}% refund (${tierName}).`;
   } else if (daysUntilCheckIn >= 7) {
     refundPercent = 100;
     explanation = "100% refund (cancelled 7 or more days prior to check-in).";
@@ -172,7 +175,10 @@ export function computeScheduledServiceRefund(
 
   if (matchedTier) {
     refundPercent = matchedTier.refund_percent;
-    explanation = `${refundPercent}% refund (${matchedTier.tier_label}).`;
+    const tierName = getCanonicalTierLabel(matchedTier.tier_key, matchedTier.tier_label);
+    explanation = matchedTier.min_threshold > 0
+      ? `${refundPercent}% refund (${tierName} — ${matchedTier.min_threshold}+ ${matchedTier.threshold_unit}).`
+      : `${refundPercent}% refund (${tierName}).`;
   } else if (hoursUntilStart >= 48) {
     refundPercent = 100;
     explanation = "100% refund (cancelled 48+ hours before slot start).";
@@ -301,7 +307,10 @@ export function computeTripRefund(
 
   if (matchedTier) {
     refundPercent = matchedTier.refund_percent;
-    explanation = `${refundPercent}% refund (${matchedTier.tier_label}).`;
+    const tierName = getCanonicalTierLabel(matchedTier.tier_key, matchedTier.tier_label);
+    explanation = matchedTier.min_threshold > 0
+      ? `${refundPercent}% refund (${tierName} — ${matchedTier.min_threshold}+ ${matchedTier.threshold_unit}).`
+      : `${refundPercent}% refund (${tierName}).`;
   } else if (hoursUntilDeparture >= 48) {
     refundPercent = 100;
     explanation = "100% refund (cancelled 48+ hours before departure).";
