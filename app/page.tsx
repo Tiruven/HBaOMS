@@ -11,7 +11,9 @@ import { getImageUrl, getRoomGalleryImages } from "@/lib/imageUtils";
 import { mauritiusToday } from "@/lib/time";
 import { isRoomAvailableForDates, getEffectiveRoomPrice, OccupiedStay } from "@/lib/searchUtils";
 import { RoomDetailsModal } from "@/components/customer/RoomDetailsModal";
+import { PricingBadge } from "@/components/customer/PricingBadge";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
+import { BrandLogo } from "@/components/shared/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -97,9 +99,7 @@ function Navbar({ isSignedIn }: { isSignedIn: boolean | undefined }) {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
         {/* Logo */}
         <div className="flex items-center space-x-3">
-          <div className="p-2.5 rounded-xl bg-[#A37836] text-white shadow-md">
-            <Hotel className="h-5 w-5" />
-          </div>
+          <BrandLogo size="md" />
           <div>
             <span className="font-extrabold text-lg tracking-tight text-white block leading-none">
               Le Paradis Royal
@@ -671,10 +671,10 @@ export default function LandingPage() {
             </Button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
             {filteredRooms.slice(0, 6).map((room) => {
               const type = room.room_type?.type || "Deluxe Suite";
-              const { effectivePrice, activeRule } = getEffectiveRoomPrice(
+              const { activeRule } = getEffectiveRoomPrice(
                 room,
                 checkInDate,
                 checkOutDate,
@@ -696,11 +696,11 @@ export default function LandingPage() {
                       setDetailsRoom(room);
                     }
                   }}
-                  className="card-lift cursor-pointer bg-white rounded-2xl border border-[#E5E2DC] overflow-hidden shadow-sm flex flex-col justify-between"
+                  className="card-lift h-full cursor-pointer bg-white dark:bg-slate-900 rounded-2xl border border-[#E5E2DC] dark:border-slate-700 overflow-hidden shadow-sm flex flex-col justify-between"
                 >
-                  <div>
+                  <div className="flex flex-col flex-1">
                     {/* Photo */}
-                    <div className="img-zoom-wrap h-56 bg-slate-100 overflow-hidden relative">
+                    <div className="img-zoom-wrap h-56 shrink-0 bg-slate-100 dark:bg-slate-800 overflow-hidden relative">
                       <img
                         src={imgSrc}
                         alt={type}
@@ -721,18 +721,18 @@ export default function LandingPage() {
                     </div>
 
                     {/* Content */}
-                    <div className="p-6 space-y-4">
-                      <div>
-                        <h3 className="font-bold text-xl text-[#1A202C]">
+                    <div className="p-6 flex flex-col flex-1 gap-4">
+                      <div className="space-y-1">
+                        <h3 className="font-bold text-xl text-[#1A202C] dark:text-slate-100 leading-snug">
                           {type}
                         </h3>
-                        <p className="text-sm text-slate-500 leading-relaxed line-clamp-2 mt-1">
+                        <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-2 min-h-[2.75rem]">
                           {room.room_desc || "Comfortable luxury accommodation at Le Paradis Royal."}
                         </p>
                       </div>
 
                       {/* Specs */}
-                      <div className="flex items-center gap-4 text-xs text-slate-600 border-y border-slate-100 py-2.5">
+                      <div className="flex items-center gap-4 text-xs text-slate-600 dark:text-slate-300 border-y border-slate-100 dark:border-slate-800 py-2.5">
                         <span className="flex items-center gap-1">
                           <Maximize2 className="h-3.5 w-3.5 text-[#A37836]" /> {room.room_type?.size ?? "-"} m²
                         </span>
@@ -742,51 +742,35 @@ export default function LandingPage() {
                       </div>
 
                       {/* Features preview */}
-                      {room.room_feature && room.room_feature.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 pt-1">
-                          {room.room_feature.slice(0, 3).map((rf: any, fIdx: number) => (
+                      <div className="flex flex-wrap gap-1.5 min-h-[1.75rem]">
+                        {room.room_feature && room.room_feature.length > 0 ? (
+                          room.room_feature.slice(0, 3).map((rf: any, fIdx: number) => (
                             <span
                               key={fIdx}
-                              className="text-[10px] bg-[#F4EFE6] text-[#8B6327] font-medium px-2 py-0.5 rounded-full flex items-center gap-1"
+                              className="text-[10px] bg-[#F4EFE6] text-[#8B6327] dark:bg-amber-950/60 dark:text-amber-200 font-medium px-2 py-0.5 rounded-full flex items-center gap-1 whitespace-nowrap"
                             >
-                              <Sparkles className="h-2.5 w-2.5" /> {rf.feature?.room_features}
+                              <Sparkles className="h-2.5 w-2.5 shrink-0" /> {rf.feature?.room_features}
                             </span>
-                          ))}
-                        </div>
-                      )}
+                          ))
+                        ) : (
+                          <span className="text-[11px] text-slate-400 dark:text-slate-500 italic">
+                            Standard resort amenities
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
 
-                  {/* Price + CTA */}
-                  <div className="p-6 pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-baseline gap-1.5">
-                        <span className="text-lg sm:text-xl font-extrabold text-[#1A202C] tracking-tight whitespace-nowrap">
-                          {formatCurrency(effectivePrice)}
-                        </span>
-                        {activeRule && activeRule.rate_override !== 0 && (
-                          <span className="text-xs text-slate-400 line-through font-medium whitespace-nowrap">
-                            {formatCurrency(room.room_type?.price || 5000)}
-                          </span>
-                        )}
-                        <span className="text-xs text-slate-500 font-medium whitespace-nowrap">/ night</span>
-                      </div>
-                      {activeRule && activeRule.rate_override !== 0 && (
-                        <Badge
-                          className={`text-[10px] py-0 px-1.5 ${
-                            activeRule.rate_override > 0
-                              ? "bg-amber-100 text-amber-800 border-amber-200"
-                              : "bg-emerald-100 text-emerald-800 border-emerald-200"
-                          }`}
-                        >
-                          {activeRule.rate_override > 0
-                            ? `+${activeRule.rate_override}%`
-                            : `${activeRule.rate_override}%`}{" "}
-                          {activeRule.reason ? `(${activeRule.reason})` : ""}
-                        </Badge>
-                      )}
+                  {/* Price + CTA — clean 2-row stack */}
+                  <div className="p-6 pt-3.5 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-3 mt-auto">
+                    <div className="min-w-0 w-full">
+                      <PricingBadge
+                        basePrice={room.room_type?.price || 5000}
+                        rateOverride={activeRule?.rate_override}
+                        reason={activeRule?.reason}
+                      />
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="grid grid-cols-2 gap-2">
                       <Button
                         type="button"
                         variant="outline"
@@ -795,18 +779,18 @@ export default function LandingPage() {
                           e.stopPropagation();
                           setDetailsRoom(room);
                         }}
-                        className="rounded-xl gap-1 text-xs px-2.5 py-2 font-semibold border-[#E5E2DC] text-slate-700 hover:bg-[#F4EFE6]"
+                        className="w-full rounded-xl gap-1.5 text-xs h-9 font-semibold border-[#E5E2DC] text-slate-700 hover:bg-[#F4EFE6] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
                       >
-                        <Eye className="h-3.5 w-3.5" /> View
+                        <Eye className="h-3.5 w-3.5 shrink-0" /> View
                       </Button>
                       <Button
                         asChild
                         size="sm"
                         onClick={(e) => e.stopPropagation()}
-                        className="shrink-0 bg-[#A37836] hover:bg-[#8B6327] text-white rounded-xl gap-1 text-xs px-3.5 py-2 font-semibold"
+                        className="w-full bg-[#A37836] hover:bg-[#8B6327] text-white rounded-xl gap-1.5 text-xs h-9 font-semibold"
                       >
                         <Link href={targetHref}>
-                          Select Room <ArrowRight className="h-3.5 w-3.5" />
+                          Select Room <ArrowRight className="h-3.5 w-3.5 shrink-0" />
                         </Link>
                       </Button>
                     </div>
@@ -1033,9 +1017,7 @@ export default function LandingPage() {
             {/* Brand */}
             <div className="space-y-5 md:col-span-1">
               <div className="flex items-center space-x-3">
-                <div className="p-2 rounded-lg bg-[#A37836] text-white">
-                  <Hotel className="h-5 w-5" />
-                </div>
+                <BrandLogo size="sm" />
                 <span className="font-bold text-xl text-white">
                   Le Paradis Royal
                 </span>

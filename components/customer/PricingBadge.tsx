@@ -12,37 +12,38 @@ interface PricingBadgeProps {
 export const PricingBadge: React.FC<PricingBadgeProps> = ({ basePrice, rateOverride, reason }) => {
   if (!rateOverride || rateOverride === 0) {
     return (
-      <div className="flex flex-col sm:flex-row sm:items-baseline gap-0.5 sm:gap-1.5">
-        <span className="text-lg sm:text-xl font-extrabold text-[#1A202C] tracking-tight leading-none whitespace-nowrap">
+      <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
+        <span className="text-lg font-extrabold text-[#1A202C] dark:text-slate-100 tracking-tight leading-tight whitespace-nowrap">
           {formatCurrency(basePrice)}
         </span>
-        <span className="text-xs text-slate-500 font-medium whitespace-nowrap">/ night</span>
+        <span className="text-xs text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap">/ night</span>
       </div>
     );
   }
 
   const effectivePrice = Math.round(basePrice * (1 + rateOverride / 100));
   const isSurcharge = rateOverride > 0;
+  const fullLabel = `${isSurcharge ? `+${rateOverride}%` : `${rateOverride}%`}${reason ? ` (${reason})` : ""}`;
 
   return (
-    <div className="space-y-1">
-      <div className="flex flex-wrap items-baseline gap-1.5">
-        <span className="text-lg sm:text-xl font-extrabold text-[#1A202C] tracking-tight leading-none whitespace-nowrap">
+    <div className="space-y-1.5 min-w-0">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
+        <span className="text-lg font-extrabold text-[#1A202C] dark:text-slate-100 tracking-tight leading-tight whitespace-nowrap">
           {formatCurrency(effectivePrice)}
         </span>
-        <span className="text-xs text-slate-400 line-through font-medium whitespace-nowrap">
+        <span className="text-xs text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap">/ night</span>
+        <span className="text-xs text-slate-400 dark:text-slate-500 line-through font-medium whitespace-nowrap">
           {formatCurrency(basePrice)}
         </span>
-        <span className="text-xs text-slate-500 font-medium whitespace-nowrap">/ night</span>
       </div>
       <Badge
-        className={`text-[10px] py-0 px-1.5 ${
-          isSurcharge
-            ? "bg-amber-100 text-amber-800 border-amber-200"
-            : "bg-emerald-100 text-emerald-800 border-emerald-200"
-        }`}
+        title={fullLabel}
+        className={`max-w-full truncate text-[10px] py-0.5 px-2 leading-tight font-semibold ${isSurcharge
+          ? "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/70 dark:text-amber-200 dark:border-amber-700/60"
+          : "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-200 dark:border-emerald-800"
+          }`}
       >
-        {isSurcharge ? `+${rateOverride}%` : `${rateOverride}%`} {reason ? `(${reason})` : ""}
+        <span className="truncate">{fullLabel}</span>
       </Badge>
     </div>
   );

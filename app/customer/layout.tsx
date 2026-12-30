@@ -10,6 +10,7 @@ import { nowInstant } from "@/lib/time";
 import { Hotel, BedDouble, Calendar, User, Sparkles, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
+import { BrandLogo } from "@/components/shared/BrandLogo";
 
 export default function CustomerLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -91,9 +92,7 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 flex items-center justify-between py-3">
           {/* Logo */}
           <Link href="/customer/dashboard" className="flex items-center space-x-3 group">
-            <div className="p-2 rounded-xl bg-[#A37836] text-white shadow-md group-hover:scale-105 transition-transform">
-              <Hotel className="h-5 w-5" />
-            </div>
+            <BrandLogo size="sm" className="group-hover:scale-105 transition-transform" />
             <div>
               <span className="font-extrabold text-lg text-[#1A202C] leading-none block">
                 Le Paradis Royal

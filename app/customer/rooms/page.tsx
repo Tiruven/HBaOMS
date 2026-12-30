@@ -859,7 +859,7 @@ export default function CustomerRoomsPage() {
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
               {filteredAndSortedRooms.map((room) => {
                 const { activeRule } = getEffectiveRoomPrice(
                   room,
@@ -869,7 +869,7 @@ export default function CustomerRoomsPage() {
                 );
 
                 return (
-                  <div key={room.room_id} className="relative flex flex-col">
+                  <div key={room.room_id} className="relative flex flex-col h-full">
                     <RoomCard
                       room={room}
                       rateOverride={activeRule?.rate_override}

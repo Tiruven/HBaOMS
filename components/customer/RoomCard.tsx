@@ -30,9 +30,9 @@ export const RoomCard: React.FC<RoomCardProps> = ({
   const maxAdults = room.room_type?.max_adults || 2;
   const maxChildren = room.room_type?.max_children ?? 2;
 
-  // Resolve custom uploaded photo (from room or room_type) or fallback
   const imageUrl = getImageUrl(room.image_path || room.room_type?.image_path, "room");
   const photoCount = getRoomGalleryImages(room).length;
+  const hasBothActions = Boolean(onViewDetails && onSelect);
 
   return (
     <div
@@ -49,15 +49,17 @@ export const RoomCard: React.FC<RoomCardProps> = ({
             }
           : undefined
       }
-      className={`group bg-white rounded-2xl border transition-all duration-300 overflow-hidden flex flex-col justify-between shadow-sm hover:shadow-xl ${
+      className={`group h-full bg-white dark:bg-slate-900 rounded-2xl border transition-all duration-300 overflow-hidden flex flex-col justify-between shadow-sm hover:shadow-xl ${
         onViewDetails ? "cursor-pointer" : ""
       } ${
-        isSelected ? "border-[#A37836] ring-2 ring-[#A37836]" : "border-[#E5E2DC] hover:border-[#A37836]/50"
+        isSelected
+          ? "border-[#A37836] ring-2 ring-[#A37836]"
+          : "border-[#E5E2DC] dark:border-slate-700 hover:border-[#A37836]/50"
       }`}
     >
-      <div>
+      <div className="flex flex-col flex-1">
         {/* Room Header Image */}
-        <div className="relative h-48 w-full bg-slate-100 overflow-hidden">
+        <div className="relative h-48 w-full shrink-0 bg-slate-100 dark:bg-slate-800 overflow-hidden">
           <img
             src={imageUrl}
             alt={roomTypeName}
@@ -67,7 +69,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({
             Room #{room.room_id}
           </div>
           <div className="absolute top-3 right-3">
-            <Badge className="bg-[#A37836] text-white font-medium">
+            <Badge className="bg-[#A37836] text-white font-medium border-0">
               {roomTypeName}
             </Badge>
           </div>
@@ -79,16 +81,18 @@ export const RoomCard: React.FC<RoomCardProps> = ({
         </div>
 
         {/* Card Content */}
-        <div className="p-5 space-y-4">
-          <div>
-            <h3 className="font-bold text-lg text-[#1A202C]">{roomTypeName}</h3>
-            <p className="text-xs text-slate-500 line-clamp-2 mt-1">
+        <div className="p-5 flex flex-col flex-1 gap-4">
+          <div className="space-y-1">
+            <h3 className="font-bold text-lg text-[#1A202C] dark:text-slate-100 leading-snug">
+              {roomTypeName}
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 min-h-[2rem]">
               {room.room_desc || "Luxurious accommodation with premium island views, climate control, and ocean breeze access."}
             </p>
           </div>
 
           {/* Key Specs */}
-          <div className="flex items-center gap-4 text-xs text-slate-600 border-y border-slate-100 py-2.5">
+          <div className="flex items-center gap-4 text-xs text-slate-600 dark:text-slate-300 border-y border-slate-100 dark:border-slate-800 py-2.5">
             <div className="flex items-center gap-1.5">
               <Maximize2 className="h-4 w-4 text-[#A37836]" />
               <span>{roomSize} m²</span>
@@ -99,73 +103,80 @@ export const RoomCard: React.FC<RoomCardProps> = ({
             </div>
           </div>
 
-          {/* Features List */}
-          {room.room_feature && room.room_feature.length > 0 && (
-            <div className="space-y-1">
-              <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
-                Amenities Included
-              </span>
+          {/* Features List (uniform min-height for consistent card rows) */}
+          <div className="space-y-1.5 min-h-[3.25rem]">
+            <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-400 uppercase tracking-wider block">
+              Amenities Included
+            </span>
+            {room.room_feature && room.room_feature.length > 0 ? (
               <div className="flex flex-wrap gap-1.5">
-                {/* Show at most 3 amenity pills on the card to preserve uniform grid height */}
                 {room.room_feature.slice(0, 3).map((roomFeature, index) => (
                   <span
                     key={index}
-                    className="text-[10px] bg-[#F4EFE6] text-[#8B6327] font-medium px-2 py-0.5 rounded-full flex items-center gap-1"
+                    className="text-[10px] bg-[#F4EFE6] text-[#8B6327] dark:bg-amber-950/60 dark:text-amber-200 font-medium px-2 py-0.5 rounded-full flex items-center gap-1 whitespace-nowrap"
                   >
-                    <Sparkles className="h-2.5 w-2.5" /> {roomFeature.feature?.room_features}
+                    <Sparkles className="h-2.5 w-2.5 shrink-0" /> {roomFeature.feature?.room_features}
                   </span>
                 ))}
                 {room.room_feature.length > 3 && (
-                  <span className="text-[10px] text-slate-400">+{room.room_feature.length - 3} more</span>
+                  <span className="text-[10px] text-slate-400 dark:text-slate-500 self-center">
+                    +{room.room_feature.length - 3} more
+                  </span>
                 )}
               </div>
-            </div>
-          )}
+            ) : (
+              <span className="text-[11px] text-slate-400 dark:text-slate-500 italic">
+                Standard resort amenities
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Footer Pricing & CTA */}
-      <div className="p-5 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="min-w-0 flex-1">
+      {/* Footer Pricing & CTA — clean 2-row stack so price/badges never collide with buttons */}
+      <div className="p-5 pt-3.5 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-3 mt-auto">
+        <div className="min-w-0 w-full">
           <PricingBadge basePrice={basePrice} rateOverride={rateOverride} reason={overrideReason} />
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          {onViewDetails && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={(e) => {
-                e.stopPropagation();
-                onViewDetails(room);
-              }}
-              className="gap-1 text-xs px-2.5 py-2 h-9 font-semibold rounded-xl border-[#E5E2DC] text-slate-700 hover:bg-[#F4EFE6]"
-            >
-              <Eye className="h-3.5 w-3.5" /> View
-            </Button>
-          )}
-          {onSelect && (
-            <Button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onSelect(room);
-              }}
-              className={`shrink-0 gap-1.5 text-xs px-3.5 py-2 h-9 font-semibold rounded-xl ${
-                isSelected
-                  ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                  : "bg-[#A37836] hover:bg-[#8B6327] text-white"
-              }`}
-            >
-              {isSelected ? (
-                <>
-                  <Check className="h-4 w-4" /> Selected
-                </>
-              ) : (
-                "Select Room"
-              )}
-            </Button>
-          )}
-        </div>
+        {(onViewDetails || onSelect) && (
+          <div className={`grid gap-2 ${hasBothActions ? "grid-cols-2" : "grid-cols-1"}`}>
+            {onViewDetails && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onViewDetails(room);
+                }}
+                className="w-full gap-1.5 text-xs px-3 h-9 font-semibold rounded-xl border-[#E5E2DC] text-slate-700 hover:bg-[#F4EFE6] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+              >
+                <Eye className="h-3.5 w-3.5 shrink-0" /> View
+              </Button>
+            )}
+            {onSelect && (
+              <Button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelect(room);
+                }}
+                className={`w-full gap-1.5 text-xs px-3 h-9 font-semibold rounded-xl ${
+                  isSelected
+                    ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                    : "bg-[#A37836] hover:bg-[#8B6327] text-white"
+                }`}
+              >
+                {isSelected ? (
+                  <>
+                    <Check className="h-4 w-4 shrink-0" /> Selected
+                  </>
+                ) : (
+                  "Select Room"
+                )}
+              </Button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

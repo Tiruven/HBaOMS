@@ -79,18 +79,21 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-5xl w-[95vw] max-h-[92vh] p-0 gap-0 overflow-hidden rounded-2xl border border-[#E5E2DC] bg-white flex flex-col">
+      <DialogContent
+        hideCloseButton
+        className="max-w-5xl w-[95vw] max-h-[92vh] p-0 gap-0 overflow-hidden rounded-2xl border border-[#E5E2DC] dark:border-slate-700 bg-white dark:bg-slate-900 flex flex-col"
+      >
         {/* Accessible screen-reader title */}
         <DialogTitle className="sr-only">
           {roomTypeName} - Room #{room.room_id} Details
         </DialogTitle>
 
-        {/* Close button */}
+        {/* Close button — high contrast in both light and dark modes */}
         <button
           type="button"
           onClick={onClose}
           aria-label="Close room details"
-          className="absolute right-3 top-3 z-30 h-9 w-9 rounded-full bg-white/95 hover:bg-white text-slate-800 shadow-md flex items-center justify-center border border-slate-200 transition"
+          className="absolute right-3 top-3 z-30 h-9 w-9 rounded-full bg-white text-slate-900 hover:bg-slate-100 border border-slate-300 shadow-lg flex items-center justify-center transition dark:bg-slate-800 dark:text-white dark:border-slate-500 dark:hover:bg-slate-700"
         >
           <X className="h-4 w-4" />
         </button>
@@ -173,7 +176,7 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
           </div>
 
           {/* RIGHT: Room Information Panel */}
-          <div className="lg:col-span-5 flex flex-col min-h-0 bg-white">
+          <div className="lg:col-span-5 flex flex-col min-h-0 bg-white dark:bg-slate-900">
             <div className="p-5 sm:p-6 space-y-5 lg:overflow-y-auto flex-1">
               {/* Heading & Badges */}
               <div className="space-y-2 pr-8">
@@ -283,7 +286,7 @@ export const RoomDetailsModal: React.FC<RoomDetailsModalProps> = ({
             </div>
 
             {/* Sticky Bottom CTA Footer */}
-            <div className="sticky bottom-0 p-4 border-t border-slate-200 bg-white flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 shrink-0">
+            <div className="sticky bottom-0 p-4 border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 shrink-0">
               <Button
                 type="button"
                 variant="outline"

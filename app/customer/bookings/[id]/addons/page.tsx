@@ -434,9 +434,12 @@ export default function CustomerAddonsPage() {
                           />
                         </div>
                         <div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <h3 className="font-bold text-base text-[#1A202C]">{s.service_name}</h3>
-                            <Badge variant="outline" className="text-[10px] uppercase font-semibold">
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] uppercase font-semibold whitespace-nowrap border-[#A37836]/40 bg-[#F4EFE6] text-[#8B6327] dark:bg-amber-950/70 dark:text-amber-200 dark:border-amber-700/60"
+                            >
                               {isScheduled ? "Timed Slot" : "On Demand"}
                             </Badge>
                           </div>

@@ -49,7 +49,7 @@ export const BookingCard: React.FC<BookingCardProps> = ({ booking, stay }) => {
   const roomTypeName = stay?.room?.room_type?.type || "Luxury Suite Stay";
 
   return (
-    <div className="bg-white rounded-3xl border border-[#E5E2DC] p-6 sm:p-7 shadow-sm hover:shadow-md transition-all space-y-5 flex flex-col justify-between">
+    <div className="h-full bg-white dark:bg-slate-900 rounded-2xl border border-[#E5E2DC] dark:border-slate-700 p-6 shadow-sm hover:shadow-md transition-all flex flex-col justify-between gap-5">
       <div className="space-y-4">
         {/* Top bar with Booking ID and Badges */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -107,29 +107,29 @@ export const BookingCard: React.FC<BookingCardProps> = ({ booking, stay }) => {
           </div>
         )}
 
-        {/* Dates and Details Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs text-slate-600 pt-1">
-          <div className="bg-slate-50 p-2.5 rounded-xl">
+        {/* Dates and Details Grid (2x2 for balanced width & zero squeezing) */}
+        <div className="grid grid-cols-2 gap-3 text-xs text-slate-600 dark:text-slate-300 pt-1">
+          <div className="bg-slate-50 dark:bg-slate-800/80 p-3 rounded-xl border border-slate-100 dark:border-slate-700/60">
             <span className="text-slate-400 block font-medium text-[11px]">Board Basis</span>
-            <span className="font-bold text-[#1A202C] text-sm mt-0.5 block">
+            <span className="font-bold text-[#1A202C] dark:text-slate-100 text-sm mt-0.5 block">
               {booking.booking_type === "RO" ? "Room Only (RO)" : booking.booking_type === "HB" ? "Half Board (HB)" : "Full Board (FB)"}
             </span>
           </div>
-          <div className="bg-slate-50 p-2.5 rounded-xl">
+          <div className="bg-slate-50 dark:bg-slate-800/80 p-3 rounded-xl border border-slate-100 dark:border-slate-700/60">
             <span className="text-slate-400 block font-medium text-[11px]">Guests</span>
-            <span className="font-bold text-[#1A202C] text-sm mt-0.5 block">
+            <span className="font-bold text-[#1A202C] dark:text-slate-100 text-sm mt-0.5 block">
               {booking.num_adults || 1} Adult{(booking.num_adults || 1) > 1 ? "s" : ""}{booking.num_children ? `, ${booking.num_children} Child${booking.num_children > 1 ? "ren" : ""}` : ""}
             </span>
           </div>
-          <div className="bg-slate-50 p-2.5 rounded-xl">
+          <div className="bg-slate-50 dark:bg-slate-800/80 p-3 rounded-xl border border-slate-100 dark:border-slate-700/60">
             <span className="text-slate-400 block font-medium text-[11px]">Check-In</span>
-            <span className="font-bold text-[#1A202C] text-sm mt-0.5 block">
+            <span className="font-bold text-[#1A202C] dark:text-slate-100 text-sm mt-0.5 block">
               {stay ? formatDate(stay.check_in_date) : formatDate(booking.booking_date)}
             </span>
           </div>
-          <div className="bg-slate-50 p-2.5 rounded-xl">
+          <div className="bg-slate-50 dark:bg-slate-800/80 p-3 rounded-xl border border-slate-100 dark:border-slate-700/60">
             <span className="text-slate-400 block font-medium text-[11px]">Check-Out</span>
-            <span className="font-bold text-[#1A202C] text-sm mt-0.5 block">
+            <span className="font-bold text-[#1A202C] dark:text-slate-100 text-sm mt-0.5 block">
               {stay ? formatDate(stay.check_out_date) : "N/A"}
             </span>
           </div>

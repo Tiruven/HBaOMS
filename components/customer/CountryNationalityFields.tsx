@@ -29,7 +29,7 @@ export const CountryNationalityFields: React.FC<CountryNationalityFieldsProps> =
   nationality,
   onCountryChange,
   onNationalityChange,
-  triggerClassName = "bg-[#F8F7F4] border-[#E5E2DC]",
+  triggerClassName = "bg-[#F8F7F4] border-[#E5E2DC] h-10",
 }) => {
   const [autoFilledNationality, setAutoFilledNationality] = useState(false);
 
@@ -63,8 +63,10 @@ export const CountryNationalityFields: React.FC<CountryNationalityFieldsProps> =
 
   return (
     <>
-      <div className="space-y-2">
-        <Label className="font-bold text-slate-700">Country of Residence</Label>
+      <div className="space-y-2 min-w-0">
+        <Label className="font-bold text-slate-700 dark:text-slate-200 leading-5 block min-h-[20px]">
+          Country of Residence
+        </Label>
         <Select value={country || ""} onValueChange={handleCountryChange}>
           <SelectTrigger className={triggerClassName} aria-label="Country of Residence">
             <SelectValue placeholder="Select country..." />
@@ -79,15 +81,10 @@ export const CountryNationalityFields: React.FC<CountryNationalityFieldsProps> =
         </Select>
       </div>
 
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <Label className="font-bold text-slate-700">Nationality</Label>
-          {autoFilledNationality && (
-            <span className="text-[10px] font-medium text-[#A37836]">
-              Auto-filled • editable
-            </span>
-          )}
-        </div>
+      <div className="space-y-2 min-w-0">
+        <Label className="font-bold text-slate-700 dark:text-slate-200 leading-5 block min-h-[20px]">
+          Nationality
+        </Label>
         <Select value={nationality || ""} onValueChange={handleNationalityChange}>
           <SelectTrigger className={triggerClassName} aria-label="Nationality">
             <SelectValue placeholder="Select nationality..." />
@@ -100,6 +97,11 @@ export const CountryNationalityFields: React.FC<CountryNationalityFieldsProps> =
             ))}
           </SelectContent>
         </Select>
+        {autoFilledNationality && (
+          <p className="text-[11px] font-medium text-[#A37836] dark:text-[#EAD38A]">
+            Auto-filled from country (editable)
+          </p>
+        )}
       </div>
     </>
   );

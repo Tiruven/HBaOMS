@@ -473,9 +473,9 @@ export default function BookingWizardPage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8 pb-16">
+    <div className="max-w-5xl mx-auto space-y-6 pb-16">
       {/* Step Indicator Header */}
-      <div className="bg-white p-6 rounded-3xl border border-[#E5E2DC] shadow-sm">
+      <div className="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-2xl border border-[#E5E2DC] dark:border-slate-700 shadow-sm">
         <h1 className="text-2xl font-extrabold text-[#1A202C] text-center mb-2">Reservation Wizard</h1>
         <StepIndicator currentStep={currentStep} steps={WIZARD_STEPS} />
       </div>
@@ -511,13 +511,13 @@ export default function BookingWizardPage() {
 
       {/* STEP 1: Room Selection */}
       {currentStep === 1 && (
-        <div className="bg-white p-8 rounded-3xl border border-[#E5E2DC] shadow-sm space-y-6">
+        <div className="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-2xl border border-[#E5E2DC] dark:border-slate-700 shadow-sm space-y-6">
           <div className="flex justify-between items-center">
-            <h2 className="text-xl font-bold text-[#1A202C]">Step 1: Select Your Room</h2>
-            <span className="text-xs text-slate-500">{rooms.length} Available Rooms</span>
+            <h2 className="text-xl font-bold text-[#1A202C] dark:text-slate-100">Step 1: Select Your Room</h2>
+            <span className="text-xs text-slate-500 dark:text-slate-400">{rooms.length} Available Rooms</span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-stretch">
             {rooms.map((room) => {
               const isSelected = selectedRoom?.room_id === room.room_id;
               const rule = getRuleForRoom(room);
@@ -527,29 +527,39 @@ export default function BookingWizardPage() {
                 <div
                   key={room.room_id}
                   onClick={() => setSelectedRoom(room)}
-                  className={`rounded-2xl border cursor-pointer transition-all flex flex-col justify-between overflow-hidden shadow-sm hover:shadow-md ${
+                  className={`h-full rounded-2xl border cursor-pointer transition-all flex flex-col justify-between overflow-hidden shadow-sm hover:shadow-md ${
                     isSelected
-                      ? "border-[#A37836] bg-[#F4EFE6] ring-2 ring-[#A37836]"
-                      : "border-[#E5E2DC] hover:border-[#A37836]/60 bg-white"
+                      ? "border-[#A37836] bg-[#F4EFE6] dark:bg-amber-950/30 ring-2 ring-[#A37836]"
+                      : "border-[#E5E2DC] dark:border-slate-700 hover:border-[#A37836]/60 bg-white dark:bg-slate-900"
                   }`}
                 >
-                  <div className="h-32 w-full bg-slate-100 overflow-hidden relative">
-                    <img
-                      src={getImageUrl(room.image_path || room.room_type?.image_path, "room")}
-                      alt={room.room_type?.type || "Room"}
-                      className="w-full h-full object-cover"
-                    />
-                    <div className="absolute top-2 left-2 bg-[#1A202C]/80 backdrop-blur-sm text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-full">
-                      Room #{room.room_id}
-                    </div>
-                  </div>
-
-                  <div className="p-4 space-y-3">
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <h3 className="font-bold text-base text-[#1A202C]">{room.room_type?.type}</h3>
+                  <div className="flex flex-col flex-1">
+                    <div className="h-40 w-full shrink-0 bg-slate-100 dark:bg-slate-800 overflow-hidden relative">
+                      <img
+                        src={getImageUrl(room.image_path || room.room_type?.image_path, "room")}
+                        alt={room.room_type?.type || "Room"}
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute top-2.5 left-2.5 bg-[#1A202C]/80 backdrop-blur-sm text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-full">
+                        Room #{room.room_id}
                       </div>
-                      <div className="text-right">
+                    </div>
+
+                    <div className="p-4 flex flex-col flex-1 gap-3">
+                      <div className="space-y-1">
+                        <h3 className="font-bold text-base text-[#1A202C] dark:text-slate-100">
+                          {room.room_type?.type}
+                        </h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-2 min-h-[2rem]">
+                          {room.room_desc || "Luxurious suite with private ocean terrace and king bed."}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+                        <span>Max {room.room_type?.max_adults || 2} Adults</span>
+                        <span>•</span>
+                        <span>Max {room.room_type?.max_children ?? 2} Children</span>
+                      </div>
+                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 mt-auto">
                         <PricingBadge
                           basePrice={price}
                           rateOverride={rule?.rate_override}
@@ -557,18 +567,10 @@ export default function BookingWizardPage() {
                         />
                       </div>
                     </div>
-                    <p className="text-xs text-slate-500 leading-relaxed line-clamp-2">
-                      {room.room_desc || "Luxurious suite with private ocean terrace and king bed."}
-                    </p>
-                    <div className="flex items-center gap-3 text-[11px] text-slate-500">
-                      <span>Max {room.room_type?.max_adults || 2} Adults</span>
-                      <span>•</span>
-                      <span>Max {room.room_type?.max_children ?? 2} Children</span>
-                    </div>
                   </div>
 
-                  <div className="px-4 py-3 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#A37836]">
+                  <div className="px-4 py-3 bg-slate-50/70 dark:bg-slate-800/70 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#A37836] dark:text-[#EAD38A]">
                       {isSelected ? "✓ Currently Selected" : "Click to Select"}
                     </span>
                     <input
@@ -588,7 +590,7 @@ export default function BookingWizardPage() {
 
       {/* STEP 2: Dates, Board & Occupancy */}
       {currentStep === 2 && (
-        <div className="bg-white p-8 rounded-3xl border border-[#E5E2DC] shadow-sm space-y-6">
+        <div className="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-2xl border border-[#E5E2DC] dark:border-slate-700 shadow-sm space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <h2 className="text-xl font-bold text-[#1A202C]">Step 2: Dates, Board Plan & Occupancy</h2>
             <span className="text-xs text-slate-500 font-medium">
@@ -760,7 +762,7 @@ export default function BookingWizardPage() {
 
       {/* STEP 3: Guest Details */}
       {currentStep === 3 && (
-        <div className="bg-white p-8 rounded-3xl border border-[#E5E2DC] shadow-sm space-y-6">
+        <div className="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-2xl border border-[#E5E2DC] dark:border-slate-700 shadow-sm space-y-6">
           <h2 className="text-xl font-bold text-[#1A202C]">Step 3: Guest Details</h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -806,33 +808,34 @@ export default function BookingWizardPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
             <CountryNationalityFields
               country={country}
               nationality={nationality}
               onCountryChange={setCountry}
               onNationalityChange={setNationality}
             />
-            <div className="space-y-2">
-              <Label className="font-bold text-slate-700">
-                {isPassportRequired(nationality)
-                  ? "Passport Number *"
-                  : "Passport Number (Optional for Mauritian citizens)"}
+            <div className="space-y-2 min-w-0">
+              <Label className="font-bold text-slate-700 dark:text-slate-200 leading-5 block min-h-[20px]">
+                Passport Number
+                {isPassportRequired(nationality) && (
+                  <span className="text-red-500 ml-0.5">*</span>
+                )}
               </Label>
               <Input
                 value={passportNumber}
                 onChange={(e) => setPassportNumber(e.target.value)}
                 placeholder={
                   isPassportRequired(nationality)
-                    ? "Required for international guests (e.g. N12345678)"
-                    : "Optional for Mauritian residents"
+                    ? "e.g. N12345678"
+                    : "Optional (e.g. N12345678)"
                 }
                 required={isPassportRequired(nationality)}
-                className="bg-[#F8F7F4] border-[#E5E2DC]"
+                className="bg-[#F8F7F4] border-[#E5E2DC] h-10"
               />
               {isPassportRequired(nationality) && (
-                <p className="text-[11px] text-amber-700 font-medium">
-                  Required for non-Mauritian guests (minimum 5 characters).
+                <p className="text-[11px] text-amber-700 dark:text-amber-300 font-medium leading-snug">
+                  Required for non-Mauritian guests (min. 5 characters).
                 </p>
               )}
             </div>
@@ -842,7 +845,7 @@ export default function BookingWizardPage() {
 
       {/* STEP 4: Review & Checkout */}
       {currentStep === 4 && (
-        <div className="bg-white p-8 rounded-3xl border border-[#E5E2DC] shadow-sm space-y-6">
+        <div className="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-2xl border border-[#E5E2DC] dark:border-slate-700 shadow-sm space-y-6">
           <h2 className="text-xl font-bold text-[#1A202C]">Step 4: Review & Stripe Checkout</h2>
 
           {/* Itemized Receipt */}

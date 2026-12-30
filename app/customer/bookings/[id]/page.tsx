@@ -9,6 +9,7 @@ import { Booking, CheckInOut, Payment, ServiceBooking, TripBooking, PricingRule,
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { formatMauritius } from "@/lib/timeUtils";
 import { canBookAddonsForStay, isTripAutoClosed } from "@/lib/tripLifecycle";
+import { BrandLogo } from "@/components/shared/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -400,13 +401,13 @@ export default function CustomerBookingDetailPage() {
       )}
 
       {/* Main Receipt Card */}
-      <div className="bg-white p-8 rounded-3xl border border-[#E5E2DC] shadow-md space-y-8 print:border-none print:shadow-none">
+      <div className="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-3xl border border-[#E5E2DC] dark:border-slate-700 shadow-md space-y-8 print:border-none print:shadow-none print:bg-white">
         {/* Invoice Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-6">
           <div>
-            <div className="flex items-center gap-2">
-              <Building className="h-5 w-5 text-[#A37836]" />
-              <span className="font-extrabold text-xl text-[#1A202C]">Le Paradis Royal Resort</span>
+            <div className="flex items-center gap-3">
+              <BrandLogo size="sm" />
+              <span className="font-extrabold text-xl text-[#1A202C] dark:text-slate-100">Le Paradis Royal Resort</span>
             </div>
             <p className="text-xs text-slate-500 mt-1">Grand Baie Coastal Road, Mauritius • +230 200 8888</p>
           </div>
@@ -419,7 +420,7 @@ export default function CustomerBookingDetailPage() {
         </div>
 
         {/* Guest & Prominent Room Details Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 bg-[#F8F7F4] p-6 rounded-2xl border border-[#E5E2DC]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 bg-[#F8F7F4] dark:bg-slate-800/80 p-6 rounded-2xl border border-[#E5E2DC] dark:border-slate-700">
           <div className="space-y-1 text-xs">
             <span className="text-slate-400 font-bold uppercase tracking-wider block">Guest Information</span>
             <div className="font-bold text-sm text-[#1A202C]">
@@ -475,8 +476,8 @@ export default function CustomerBookingDetailPage() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border border-slate-100 rounded-xl overflow-hidden">
-              <thead className="bg-[#F4EFE6] text-[#8B6327] uppercase font-bold">
+            <table className="w-full text-left text-xs border border-slate-100 dark:border-slate-700 rounded-xl overflow-hidden">
+              <thead className="bg-[#F4EFE6] text-[#8B6327] dark:bg-amber-950/60 dark:text-amber-200 uppercase font-bold">
                 <tr>
                   <th className="p-3">Item Description</th>
                   <th className="p-3">Schedule / Status</th>

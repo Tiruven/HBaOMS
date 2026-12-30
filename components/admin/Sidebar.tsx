@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
 import { cn } from "@/lib/utils";
 import { useStaffRole } from "@/lib/roleContext";
+import { BrandLogo } from "@/components/shared/BrandLogo";
 import {
   LayoutDashboard,
   Hotel,
@@ -116,9 +117,7 @@ export const Sidebar: React.FC = () => {
       <div className="flex items-center justify-between h-16 px-4 border-b border-navy-800 bg-navy-900/90">
         {!collapsed && (
           <div className="flex items-center space-x-3">
-            <div className="p-2 rounded-lg bg-gold-500 text-navy-900 font-bold">
-              <Hotel className="h-5 w-5" />
-            </div>
+            <BrandLogo size="sm" />
             <div>
               <h1 className="font-bold text-base text-white tracking-wide leading-none">
                 HBaOMS
@@ -131,8 +130,8 @@ export const Sidebar: React.FC = () => {
         )}
 
         {collapsed && (
-          <div className="mx-auto p-2 rounded-lg bg-gold-500 text-navy-900">
-            <Hotel className="h-5 w-5" />
+          <div className="mx-auto">
+            <BrandLogo size="sm" />
           </div>
         )}
 
