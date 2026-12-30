@@ -485,14 +485,21 @@ export default function AdminDashboardPage() {
             ) : (
               <div className="grid grid-cols-7 gap-2 md:gap-4 text-center py-4">
                 {heatmapData.map((item, idx) => {
-                  let bgClass = "bg-slate-100 text-slate-600";
-                  if (item.count > 10) bgClass = "bg-gold-500 text-navy-900 font-bold";
-                  else if (item.count > 5) bgClass = "bg-gold-300 text-navy-900 font-semibold";
-                  else if (item.count > 0) bgClass = "bg-gold-100 text-navy-800";
+                  let bgClass =
+                    "bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700";
+                  if (item.count > 10)
+                    bgClass =
+                      "bg-gold-500 text-navy-900 dark:bg-gold-500 dark:text-slate-950 font-bold border border-gold-500";
+                  else if (item.count > 5)
+                    bgClass =
+                      "bg-gold-300 text-navy-900 dark:bg-amber-600 dark:text-white font-semibold border border-amber-500/50";
+                  else if (item.count > 0)
+                    bgClass =
+                      "bg-gold-100 text-navy-900 border border-gold-300/60 dark:bg-amber-900/60 dark:text-amber-100 dark:border-amber-700/70 font-medium";
 
                   return (
                     <div key={idx} className="flex flex-col items-center gap-2">
-                      <span className="text-xs font-semibold text-slate-500 uppercase">{item.day}</span>
+                      <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase">{item.day}</span>
                       <div className={`w-full py-4 rounded-lg text-sm ${bgClass} transition-all shadow-sm`}>
                         {item.count}
                       </div>

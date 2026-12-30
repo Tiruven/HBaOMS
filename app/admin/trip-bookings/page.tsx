@@ -413,14 +413,14 @@ export default function TripBookingsManifestPage() {
           }}
           extraControls={
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
+              <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-1">
                 <button
                   type="button"
                   onClick={() => setDateScope("upcoming")}
                   className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
                     dateScope === "upcoming"
-                      ? "bg-navy-900 text-white"
-                      : "text-slate-600 hover:bg-slate-50"
+                      ? "bg-navy-900 text-white dark:bg-gold-500 dark:text-slate-950"
+                      : "text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"
                   }`}
                 >
                   Today & Next Days
@@ -430,8 +430,8 @@ export default function TripBookingsManifestPage() {
                   onClick={() => setDateScope("all")}
                   className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
                     dateScope === "all"
-                      ? "bg-navy-900 text-white"
-                      : "text-slate-600 hover:bg-slate-50"
+                      ? "bg-navy-900 text-white dark:bg-gold-500 dark:text-slate-950"
+                      : "text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"
                   }`}
                 >
                   All Dates
@@ -439,7 +439,7 @@ export default function TripBookingsManifestPage() {
               </div>
 
               <Select value={sortBy} onValueChange={(v: "date" | "number" | "status") => setSortBy(v)}>
-                <SelectTrigger className="w-32 bg-white h-9 text-xs font-semibold">
+                <SelectTrigger className="w-32 bg-white dark:bg-slate-950 h-9 text-xs font-semibold">
                   <SelectValue placeholder="Sort by" />
                 </SelectTrigger>
                 <SelectContent>
@@ -454,7 +454,7 @@ export default function TripBookingsManifestPage() {
                 variant="outline"
                 size="sm"
                 onClick={() => setSortDir((prev) => (prev === "asc" ? "desc" : "asc"))}
-                className="h-9 gap-1.5 text-xs bg-white"
+                className="h-9 gap-1.5 text-xs bg-white dark:bg-slate-950"
               >
                 <ArrowUpDown className="h-3.5 w-3.5" />
                 {sortDir === "asc" ? "Asc" : "Desc"}

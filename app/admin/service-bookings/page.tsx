@@ -498,8 +498,8 @@ export default function ServiceBookingsPage() {
             onClick={() => setActiveTab("services")}
             className={`px-4 py-2 rounded-xl text-sm font-semibold border transition ${
               activeTab === "services"
-                ? "bg-navy-900 text-white border-navy-900"
-                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                ? "bg-navy-900 text-white border-navy-900 dark:bg-gold-500 dark:text-slate-950 dark:border-gold-500"
+                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:border-slate-700 dark:hover:bg-slate-800"
             }`}
           >
             Service Reservations ({sbList.length})
@@ -509,7 +509,7 @@ export default function ServiceBookingsPage() {
             className={`px-4 py-2 rounded-xl text-sm font-semibold border transition inline-flex items-center gap-2 ${
               activeTab === "meal-plans"
                 ? "bg-[#A37836] text-white border-[#A37836]"
-                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:border-slate-700 dark:hover:bg-slate-800"
             }`}
           >
             <UtensilsCrossed className="h-4 w-4" />
@@ -679,7 +679,7 @@ export default function ServiceBookingsPage() {
                         </td>
                         <td className="px-4 py-3 text-slate-600">{rm.roomType}</td>
                         <td className="px-4 py-3">
-                          <Badge className={rm.boardType === "FB" ? "bg-[#A37836] text-white" : "bg-navy-900 text-white"}>
+                          <Badge className={rm.boardType === "FB" ? "bg-[#A37836] text-white" : "bg-navy-900 text-white dark:bg-slate-700 dark:text-slate-100"}>
                             {rm.boardType === "FB" ? "Full Board (FB)" : "Half Board (HB)"}
                           </Badge>
                         </td>

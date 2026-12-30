@@ -181,13 +181,21 @@ html.dark footer.bg-white {
   border-color: #1e293b !important;
 }
 
-html.dark .bg-white {
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/90,
+html.dark .bg-white\/80 {
   background-color: #111827;
+}
+
+html.dark .hover\:bg-white:hover {
+  background-color: #1e293b;
 }
 
 html.dark .bg-\[\#F8F7F4\],
 html.dark .bg-\[\#FAF8F5\],
 html.dark .bg-slate-50,
+html.dark .bg-slate-50\/60,
 html.dark .bg-slate-50\/70,
 html.dark .bg-slate-50\/80,
 html.dark .bg-slate-50\/50 {
@@ -282,6 +290,7 @@ html.dark .border-purple-300 {
 
 html.dark .text-\[\#1A202C\],
 html.dark .text-navy-900,
+html.dark .text-navy-800,
 html.dark .text-slate-950,
 html.dark .text-slate-900,
 html.dark .text-slate-800 {
@@ -370,11 +379,20 @@ html.dark .cl-card {
   color: #f1f5f9 !important;
 }
 
-html.dark .cl-footer,
+html.dark .cl-footer {
+  background: #111827 !important;
+  background-image: none !important;
+  border-top: 1px solid #1e293b !important;
+  color: #cbd5e1 !important;
+}
+
 html.dark .cl-footerAction,
-html.dark .cl-footerPages {
-  background-color: #0b1120 !important;
-  border-color: #1e293b !important;
+html.dark .cl-footerPages,
+html.dark .cl-footer > div {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
   color: #cbd5e1 !important;
 }
 

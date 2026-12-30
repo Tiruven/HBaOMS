@@ -56,12 +56,14 @@ export const AuthShell: React.FC<AuthShellProps> = ({ mode }) => {
       dividerLine: isDark ? "bg-slate-700" : "bg-slate-200",
       dividerText: isDark ? "text-slate-400" : "text-slate-500",
       footer: isDark
-        ? "bg-slate-950 border-t border-slate-800"
-        : "bg-[#FAF8F5] border-t border-[#E5E2DC]",
+        ? "bg-[#111827] bg-none border-t border-slate-800 shadow-none"
+        : "bg-[#FAF8F5] bg-none border-t border-[#E5E2DC] shadow-none",
+      footerAction: "bg-transparent bg-none shadow-none",
+      footerPages: "bg-transparent bg-none shadow-none",
       footerActionText: isDark ? "text-slate-300" : "text-slate-600",
       footerActionLink: isDark
-        ? "text-[#EAD38A] hover:text-[#F3DF9E] font-semibold"
-        : "text-[#A37836] hover:text-[#8B6327] font-semibold",
+        ? "bg-transparent text-[#EAD38A] hover:text-[#F3DF9E] font-semibold"
+        : "bg-transparent text-[#A37836] hover:text-[#8B6327] font-semibold",
       identityPreviewText: isDark ? "text-slate-100" : "text-slate-800",
       identityPreviewEditButton: isDark ? "text-[#EAD38A]" : "text-[#A37836]",
     },

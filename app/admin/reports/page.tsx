@@ -424,7 +424,7 @@ export default function ReportsPage() {
               variant="outline"
               size="sm"
               onClick={() => applyPreset("all")}
-              className={!dateFrom && !dateTo ? "border-gold-500 bg-gold-50 text-navy-900" : ""}
+              className={!dateFrom && !dateTo ? "border-gold-500 bg-gold-50 text-navy-900 dark:bg-amber-950/70 dark:text-amber-200 dark:border-gold-500" : ""}
             >
               All Time
             </Button>
@@ -488,25 +488,25 @@ export default function ReportsPage() {
             return (
               <div
                 key={card.key}
-                className="flex flex-col justify-between p-4 rounded-xl border border-slate-200 bg-slate-50/60 hover:border-gold-400 hover:bg-white transition-colors gap-3"
+                className="flex flex-col justify-between p-4 rounded-xl border border-slate-200 bg-slate-50/60 hover:border-gold-400 hover:bg-white dark:border-slate-700 dark:bg-slate-800/80 dark:hover:border-gold-500 dark:hover:bg-slate-800 transition-colors gap-3"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-3">
-                    <div className="p-2.5 rounded-lg bg-navy-900 text-gold-400 shrink-0">
+                    <div className="p-2.5 rounded-lg bg-navy-900 dark:bg-slate-950 text-gold-400 shrink-0 border border-transparent dark:border-slate-700">
                       <Icon className="h-5 w-5" />
                     </div>
                     <div>
-                      <h3 className="font-bold text-navy-900 text-sm">{card.title}</h3>
-                      <p className="text-xs text-slate-600 mt-0.5">{card.description}</p>
+                      <h3 className="font-bold text-navy-900 dark:text-slate-100 text-sm">{card.title}</h3>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">{card.description}</p>
                     </div>
                   </div>
-                  <Badge variant="outline" className="shrink-0 bg-white font-semibold">
+                  <Badge variant="outline" className="shrink-0 bg-white dark:bg-slate-900 dark:text-slate-100 dark:border-slate-600 font-semibold">
                     {card.metric}
                   </Badge>
                 </div>
 
-                <div className="flex items-center justify-between pt-2 border-t border-slate-200/80">
-                  <span className="text-xs font-medium text-slate-500">
+                <div className="flex items-center justify-between pt-2 border-t border-slate-200/80 dark:border-slate-700">
+                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-200">
                     {loading ? "Loading..." : `${card.count} matching row${card.count === 1 ? "" : "s"}`}
                   </span>
                   <Button
@@ -514,7 +514,7 @@ export default function ReportsPage() {
                     variant="outline"
                     disabled={loading || card.count === 0}
                     onClick={card.onExport}
-                    className="border-navy-200 text-navy-900 hover:bg-navy-900 hover:text-white font-semibold"
+                    className="border-navy-200 text-navy-900 hover:bg-navy-900 hover:text-white dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-gold-500 dark:hover:text-slate-950 dark:hover:border-gold-500 font-semibold"
                   >
                     <Download className="h-3.5 w-3.5 mr-1.5" />
                     Download CSV

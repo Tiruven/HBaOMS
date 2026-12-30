@@ -80,7 +80,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
   return (
     <div
       className={cn(
-        "sticky top-0 z-10 bg-white/95 backdrop-blur rounded-xl border border-slate-200 p-3.5 shadow-sm space-y-3",
+        "sticky top-0 z-10 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 p-3.5 shadow-sm space-y-3",
         className
       )}
     >
@@ -93,12 +93,12 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             placeholder={searchPlaceholder}
             value={searchValue}
             onChange={(event) => onSearchChange(sanitizeSearchInput(event.target.value))}
-            className="pl-9 pr-9 bg-white h-9 text-sm focus-visible:ring-gold-500"
+            className="pl-9 pr-9 bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 h-9 text-sm focus-visible:ring-gold-500"
             aria-label={searchPlaceholder}
           />
           <kbd
             title="Press / to focus search"
-            className="hidden sm:inline-flex items-center justify-center absolute right-2.5 top-2 h-5 min-w-[1.25rem] px-1 rounded border border-slate-200 bg-slate-50 text-[10px] font-mono text-slate-400"
+            className="hidden sm:inline-flex items-center justify-center absolute right-2.5 top-2 h-5 min-w-[1.25rem] px-1 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[10px] font-mono text-slate-500 dark:text-slate-300"
           >
             /
           </kbd>
@@ -119,7 +119,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
                 aria-label="Start date"
                 value={dateRange.from}
                 onChange={(e) => dateRange.onFromChange(e.target.value)}
-                className="h-9 w-36 bg-white text-xs"
+                className="h-9 w-36 bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs"
               />
               <span className="text-slate-400">to</span>
               <Input
@@ -127,7 +127,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
                 aria-label="End date"
                 value={dateRange.to}
                 onChange={(e) => dateRange.onToChange(e.target.value)}
-                className="h-9 w-36 bg-white text-xs"
+                className="h-9 w-36 bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs"
               />
             </div>
           )}
@@ -140,7 +140,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
               variant="ghost"
               size="sm"
               onClick={onReset}
-              className="h-9 text-xs text-slate-600 hover:text-navy-900 gap-1.5"
+              className="h-9 text-xs text-slate-600 hover:text-navy-900 dark:text-slate-300 dark:hover:text-white gap-1.5"
             >
               <RotateCcw className="h-3.5 w-3.5" /> Reset
             </Button>
@@ -162,8 +162,8 @@ export const FilterBar: React.FC<FilterBarProps> = ({
                 className={cn(
                   "px-3 py-1 rounded-full text-xs font-semibold border transition-colors focus:outline-none focus:ring-2 focus:ring-gold-500",
                   active
-                    ? "bg-navy-900 text-white border-navy-900"
-                    : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                    ? "bg-navy-900 text-white border-navy-900 dark:bg-gold-500 dark:text-slate-950 dark:border-gold-500"
+                    : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700 dark:hover:bg-slate-700"
                 )}
               >
                 {opt.label}
