@@ -156,8 +156,17 @@ export default function PricingRulesPage() {
       setInlineError("End date must be on or after start date.");
       return;
     }
+    // Rate override must stay strictly within (-100%, 100%) and non-zero
     if (isNaN(numRate) || numRate === 0) {
       setInlineError("Rate override percentage cannot be zero.");
+      return;
+    }
+    if (numRate >= 100) {
+      setInlineError("Rate override must be less than 100% (cannot be 100% or higher).");
+      return;
+    }
+    if (numRate <= -100) {
+      setInlineError("Rate override must be greater than -100% (cannot be -100% or lower).");
       return;
     }
 
@@ -491,10 +500,12 @@ export default function PricingRulesPage() {
             </div>
 
             <div className="space-y-2">
-              <Label>Rate Override % (+30 for surcharge, -20 for discount) *</Label>
+              <Label>Rate Override % (-99% to +99%, excluding 0%) *</Label>
               <Input
                 type="number"
                 step="1"
+                min={-99}
+                max={99}
                 placeholder="e.g. 25 or -15"
                 value={rateOverride}
                 onChange={(e) => setRateOverride(e.target.value)}

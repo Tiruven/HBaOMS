@@ -429,6 +429,29 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   background: #475569;
 }
 
+/* Restore visible thin scrollbar on Radix Select dropdown viewports */
+[data-radix-select-viewport] {
+  scrollbar-width: thin !important;
+  scrollbar-color: #cbd5e1 transparent;
+}
+[data-radix-select-viewport]::-webkit-scrollbar {
+  display: block !important;
+  width: 6px;
+}
+[data-radix-select-viewport]::-webkit-scrollbar-track {
+  background: transparent;
+}
+[data-radix-select-viewport]::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border-radius: 9999px;
+}
+html.dark [data-radix-select-viewport] {
+  scrollbar-color: #475569 transparent;
+}
+html.dark [data-radix-select-viewport]::-webkit-scrollbar-thumb {
+  background-color: #475569;
+}
+
 /* Keep light-theme contrast on print even while dark mode is enabled */
 @media print {
   html.dark body,

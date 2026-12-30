@@ -25,7 +25,12 @@ const tourSchema = z.object({
   tour_desc: z.string().max(500, "Max 500 characters").optional().nullable(),
   adult_price: z.coerce.number().positive("Adult price must be greater than 0"),
   child_price: z.coerce.number().positive("Child price must be greater than 0"),
-  durations: z.coerce.number().int("Hours must be a whole number").positive("Duration must be at least 1 hour"),
+  // Enforce realistic single-day excursion duration bounds (1–24 whole hours)
+  durations: z.coerce
+    .number()
+    .int("Hours must be a whole number")
+    .positive("Duration must be at least 1 hour")
+    .max(24, "Duration cannot exceed 24 hours"),
   image_path: z.string().nullable().optional(),
 });
 
@@ -152,10 +157,13 @@ export const TourModal: React.FC<TourModalProps> = ({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="durations">Duration (Hours) *</Label>
+              <Label htmlFor="durations">Duration (Hours, max 24) *</Label>
               <Input
                 id="durations"
                 type="number"
+                min={1}
+                max={24}
+                step={1}
                 placeholder="4"
                 {...register("durations")}
               />
