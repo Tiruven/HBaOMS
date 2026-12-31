@@ -89,9 +89,9 @@ export async function GET(req: Request) {
       supabase
         .from("trip_booking")
         .select(
-          "tb_id, num_adult, num_child, total_amount, trip_trip_id, booking_booking_id, tb_status, cancellation_reason, created_by, trip(trip_id, trip_date, start_time, return_time, trip_status, tour(tour_id, tour_name)), booking(booking_id, customer(cust_fname, cust_lname))"
+          "num_adult, num_child, total_amount, trip_trip_id, booking_booking_id, tb_status, cancellation_reason, created_by, trip(trip_id, trip_date, start_time, return_time, trip_status, tour(tour_id, tour_name)), booking(booking_id, customer(cust_fname, cust_lname))"
         )
-        .order("tb_id", { ascending: false }),
+        .order("trip_trip_id", { ascending: false }),
       supabase
         .from("maintenance_request")
         .select(

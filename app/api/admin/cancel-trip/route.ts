@@ -3,6 +3,7 @@
 
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { requireStaffRole } from "@/lib/staffAuth";
 import { computeTripRefund } from "@/lib/pricing";
 import { executeStripeAndDbRefund } from "@/lib/refundHelper";
 import { nowInstant } from "@/lib/time";
@@ -15,8 +16,15 @@ const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
 export async function POST(req: Request) {
   try {
+    // Server-side RBAC guard: only active Admin or Activities Supervisor can cancel a full trip departure
+    const authCheck = await requireStaffRole(["Admin", "Activities Supervisor"]);
+    if (!authCheck.authorized) {
+      return NextResponse.json({ error: authCheck.error }, { status: authCheck.status });
+    }
+    const verifiedStaffEmail = authCheck.staff.email;
+
     const body = await req.json();
-    const { tripId, reason, adminEmail = "admin@hbaoms.com" } = body;
+    const { tripId, reason } = body;
 
     if (!tripId) {
       return NextResponse.json({ error: "Missing tripId" }, { status: 400 });
@@ -71,7 +79,7 @@ export async function POST(req: Request) {
           stripeSessionId,
           refundAmountMur: calc.refundAmount,
           reason: reason || "Hotel-initiated trip cancellation (100% full refund)",
-          userEmail: adminEmail,
+          userEmail: verifiedStaffEmail,
           itemType: "trip",
           tripTripId: tId,
           refundPercentage: 100,
@@ -89,7 +97,7 @@ export async function POST(req: Request) {
           tb_status: "Cancelled",
           cancelled_at: now,
           cancellation_reason: reason || "Hotel-initiated cancellation",
-          updated_by_: adminEmail,
+          updated_by_: verifiedStaffEmail,
           date_updated: now,
         })
         .eq("trip_trip_id", tId)
@@ -101,7 +109,7 @@ export async function POST(req: Request) {
       .from("trip")
       .update({
         trip_status: "Cancelled",
-        updated_by_: adminEmail,
+        updated_by_: verifiedStaffEmail,
         date_updated: now,
       })
       .eq("trip_id", tId);

@@ -56,6 +56,7 @@ export const ROLE_PERMISSIONS: Record<StaffRole, AdminModulePath[]> = {
     "/admin/check-in-out",
     "/admin/customers",
     "/admin/rooms",
+    "/admin/maintenance",
   ],
   "Service Supervisor": [
     "/admin/dashboard",

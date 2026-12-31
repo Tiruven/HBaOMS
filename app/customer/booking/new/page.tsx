@@ -143,7 +143,7 @@ export default function BookingWizardPage() {
           supabase.from("pricing_rule").select("*"),
           supabase
             .from("maintenance_request")
-            .select("mr_id, room_room_id, priority, request_status, mr_desc")
+            .select("maintenance_id, room_room_id, priority, request_status, mr_desc")
             .in("request_status", ["Pending", "In Progress", "Open"]),
         ]);
 
@@ -154,7 +154,7 @@ export default function BookingWizardPage() {
             const roomMaint: RoomReadinessMaintInput[] = allMaint
               .filter((m: any) => m.room_room_id === r.room_id)
               .map((m: any) => ({
-                maintenanceId: m.mr_id,
+                maintenanceId: m.maintenance_id,
                 priority: m.priority,
                 status: m.request_status,
                 description: m.mr_desc,

@@ -309,7 +309,7 @@ export default function ReportsPage() {
       icon: Compass,
       onExport: () =>
         handleExport("hbaoms-trip-bookings", datasets.tripBookings, [
-          { header: "Trip Booking ID", value: (tb) => tb.tb_id },
+          { header: "Trip Booking ID", value: (tb) => tb.tb_id ?? `${tb.trip_trip_id}-${tb.booking_booking_id}` },
           { header: "Trip ID", value: (tb) => tb.trip_trip_id },
           { header: "Trip Date", value: (tb) => (tb.trip?.trip_date ? formatDate(tb.trip.trip_date) : "") },
           { header: "Tour Name", value: (tb) => tb.trip?.tour?.tour_name || "" },

@@ -108,6 +108,7 @@ import { POST as hkPost } from "@/app/api/operations/housekeeping/route";
 import { GET as servicesGet } from "@/app/api/operations/services/route";
 import { GET as reportsGet } from "@/app/api/reports/route";
 import { POST as uploadPost, DELETE as uploadDelete } from "@/app/api/upload/route";
+import { ROLE_PERMISSIONS } from "@/lib/roleContext";
 import nextConfig from "@/next.config.mjs";
 
 const STAFF_SEED = [
@@ -154,6 +155,15 @@ const STAFF_SEED = [
     role: "Service Supervisor",
     email: "services1+clerk_test@hotel.com",
     clerk_user_id: "user_srv_1",
+    is_active: "Y",
+  },
+  {
+    staff_id: 6,
+    staff_fname: "Act",
+    staff_lname: "Sup",
+    role: "Activities Supervisor",
+    email: "activities1+clerk_test@hotel.com",
+    clerk_user_id: "user_act_1",
     is_active: "Y",
   },
 ];
@@ -398,6 +408,7 @@ describe("Integration Tests - API Routes, RBAC & Security (27 Cases)", () => {
 
     hoisted.supabase = createMockSupabase({
       tables: {
+        staff: STAFF_SEED,
         customer: [{ cust_id: 1, email: "guest@test.com" }],
         booking: [{ booking_id: 1, customer_cust_id: 1 }],
         payment: [{ payment_id: 1, booking_booking_id: 1, stripe_session_id: "cs_addon" }],
@@ -1053,5 +1064,202 @@ describe("Integration Tests - API Routes, RBAC & Security (27 Cases)", () => {
     const json = await res.json();
     expect(json.error).toBe("Payment not completed");
     expect(hoisted.supabase.tables.payment.length).toBe(0);
+  });
+
+  it("[DEF-03] POST /api/admin/cancel-trip enforces staff RBAC (401/403/200) and ignores spoofed adminEmail", async () => {
+    hoisted.supabase = createMockSupabase({
+      tables: {
+        staff: STAFF_SEED,
+        customer: [{ cust_id: 1, cust_fname: "A", cust_lname: "Guest", email: "g@test.com" }],
+        booking: [{ booking_id: 10, customer_cust_id: 1, booking_status: "Confirmed", stripe_session_id: "cs_1" }],
+        payment: [{ payment_id: 1, booking_booking_id: 10, payment_amount: 2000, stripe_session_id: "cs_1" }],
+        tour: [{ tour_id: 1, tour_name: "Lagoon Cruise" }],
+        trip: [
+          {
+            trip_id: 30,
+            tour_tour_id: 1,
+            trip_date: "2026-12-20",
+            start_time: "2026-12-20T08:00:00.000Z",
+            trip_status: "Pending",
+          },
+        ],
+        trip_booking: [
+          {
+            trip_trip_id: 30,
+            booking_booking_id: 10,
+            num_adult: 1,
+            num_child: 0,
+            total_amount: 2000,
+            payment_id: 1,
+            tb_status: "Pending",
+          },
+        ],
+        refund: [],
+      },
+    });
+
+    // Unauthenticated -> 401
+    hoisted.authUserId = null;
+    expect(
+      (await cancelTripPost(makeJsonReq("http://localhost:3000/api/admin/cancel-trip", "POST", { tripId: 30 }))).status
+    ).toBe(401);
+
+    // Non-authorized roles -> 403
+    const forbiddenUsers = [
+      { id: "user_guest_1", email: "g@test.com" },
+      { id: "user_rec_1", email: "receptionist1+clerk_test@hotel.com" },
+      { id: "user_hk_1", email: "housekeeping1+clerk_test@hotel.com" },
+      { id: "user_maint_1", email: "maintenance1+clerk_test@hotel.com" },
+      { id: "user_srv_1", email: "services1+clerk_test@hotel.com" },
+    ];
+    for (const u of forbiddenUsers) {
+      hoisted.authUserId = u.id;
+      hoisted.currentEmail = u.email;
+      expect(
+        (await cancelTripPost(makeJsonReq("http://localhost:3000/api/admin/cancel-trip", "POST", { tripId: 30 }))).status
+      ).toBe(403);
+    }
+
+    // Activities Supervisor -> 200 and audit uses verified staff email (not spoofed body adminEmail)
+    hoisted.authUserId = "user_act_1";
+    hoisted.currentEmail = "activities1+clerk_test@hotel.com";
+    const okRes = await cancelTripPost(
+      makeJsonReq("http://localhost:3000/api/admin/cancel-trip", "POST", {
+        tripId: 30,
+        reason: "High swell",
+        adminEmail: "spoofed@attacker.com",
+      })
+    );
+    expect(okRes.status).toBe(200);
+    expect(hoisted.supabase.tables.trip[0].updated_by_).toBe("activities1+clerk_test@hotel.com");
+    expect(hoisted.supabase.tables.trip_booking[0].updated_by_).toBe("activities1+clerk_test@hotel.com");
+  });
+
+  it("[DEF-03] POST /api/cancel-addon enforces session, ownership, supervisor scope & Receptionist clamp", async () => {
+    vi.useFakeTimers();
+    const soonIso = new Date("2026-12-07T20:00:00.000Z").toISOString();
+    vi.setSystemTime(new Date("2026-12-07T08:00:00.000Z")); // 12h away -> 0% if guest-initiated, 100% if hotel-initiated
+
+    hoisted.supabase = createMockSupabase({
+      tables: {
+        staff: STAFF_SEED,
+        customer: [
+          { cust_id: 1, email: "owner@test.com", clerk_user_id: "user_owner" },
+          { cust_id: 2, email: "other@test.com", clerk_user_id: "user_other" },
+        ],
+        booking: [{ booking_id: 1, customer_cust_id: 1, stripe_session_id: "cs_own" }],
+        payment: [{ payment_id: 1, booking_booking_id: 1, stripe_session_id: "cs_own" }],
+        service: [{ service_id: 1, service_name: "Spa", service_type: "scheduled" }],
+        service_booking: [
+          { sb_id: 1, booking_booking_id: 1, service_service_id: 1, payment_id: 1, total_amount: 2000, time_in: soonIso, sb_status: "Pending" },
+        ],
+        tour: [{ tour_id: 1, tour_name: "Snorkel" }],
+        trip: [{ trip_id: 1, tour_tour_id: 1, trip_date: "2026-12-07", start_time: soonIso, trip_status: "Pending" }],
+        trip_booking: [
+          { trip_trip_id: 1, booking_booking_id: 1, payment_id: 1, num_adult: 2, num_child: 0, total_amount: 3000, tb_status: "Pending" },
+        ],
+        refund: [],
+      },
+    });
+
+    // Unauthenticated -> 401
+    hoisted.authUserId = null;
+    expect(
+      (await cancelAddonPost(makeJsonReq("http://localhost:3000/api/cancel-addon", "POST", { bookingId: 1, itemType: "service", itemId: 1, previewOnly: true }))).status
+    ).toBe(401);
+
+    // Different customer -> 403
+    hoisted.authUserId = "user_other";
+    hoisted.currentEmail = "other@test.com";
+    expect(
+      (await cancelAddonPost(makeJsonReq("http://localhost:3000/api/cancel-addon", "POST", { bookingId: 1, itemType: "service", itemId: 1, previewOnly: true }))).status
+    ).toBe(403);
+
+    // Service Supervisor attempting to cancel a trip -> 403
+    hoisted.authUserId = "user_srv_1";
+    hoisted.currentEmail = "services1+clerk_test@hotel.com";
+    expect(
+      (await cancelAddonPost(makeJsonReq("http://localhost:3000/api/cancel-addon", "POST", { bookingId: 1, itemType: "trip", itemId: 1, previewOnly: true }))).status
+    ).toBe(403);
+
+    // Owning customer attempting isHotelInitiated=true -> clamped to 0% (12h notice)
+    hoisted.authUserId = "user_owner";
+    hoisted.currentEmail = "owner@test.com";
+    const ownerPreview = await cancelAddonPost(
+      makeJsonReq("http://localhost:3000/api/cancel-addon", "POST", { bookingId: 1, itemType: "service", itemId: 1, isHotelInitiated: true, previewOnly: true })
+    );
+    expect(ownerPreview.status).toBe(200);
+    expect((await ownerPreview.json()).refundPercent).toBe(0);
+
+    // Receptionist attempting isHotelInitiated=true -> clamped to 0%
+    hoisted.authUserId = "user_rec_1";
+    hoisted.currentEmail = "receptionist1+clerk_test@hotel.com";
+    const recPreview = await cancelAddonPost(
+      makeJsonReq("http://localhost:3000/api/cancel-addon", "POST", { bookingId: 1, itemType: "service", itemId: 1, isHotelInitiated: true, previewOnly: true })
+    );
+    expect(recPreview.status).toBe(200);
+    expect((await recPreview.json()).refundPercent).toBe(0);
+
+    // Service Supervisor cancelling a service with isHotelInitiated=true -> honored 100%
+    hoisted.authUserId = "user_srv_1";
+    hoisted.currentEmail = "services1+clerk_test@hotel.com";
+    const srvPreview = await cancelAddonPost(
+      makeJsonReq("http://localhost:3000/api/cancel-addon", "POST", { bookingId: 1, itemType: "service", itemId: 1, isHotelInitiated: true, previewOnly: true })
+    );
+    expect(srvPreview.status).toBe(200);
+    expect((await srvPreview.json()).refundPercent).toBe(100);
+  });
+
+  it("[DEF-02] GET /api/reports returns composite-PK tripBookings without tb_id column", async () => {
+    hoisted.supabase = createMockSupabase({
+      tables: {
+        staff: STAFF_SEED,
+        customer: [{ cust_id: 1, cust_fname: "Jane", cust_lname: "Doe", email: "jane@test.com" }],
+        booking: [{ booking_id: 1, customer_cust_id: 1, booking_date: "2026-12-07", booking_status: "Confirmed" }],
+        payment: [],
+        refund: [],
+        check_in_out: [],
+        service_booking: [],
+        tour: [{ tour_id: 1, tour_name: "Catamaran Cruise" }],
+        trip: [{ trip_id: 5, tour_tour_id: 1, trip_date: "2026-12-07", start_time: "2026-12-07T08:00:00Z", return_time: "2026-12-07T12:00:00Z", trip_status: "Scheduled" }],
+        trip_booking: [
+          {
+            trip_trip_id: 5,
+            booking_booking_id: 1,
+            num_adult: 2,
+            num_child: 1,
+            total_amount: 3500,
+            tb_status: "Confirmed",
+          },
+        ],
+        maintenance_request: [],
+        housekeeping_request: [],
+      },
+    });
+
+    const res = await reportsGet(new Request("http://localhost:3000/api/reports?from=2026-12-01&to=2026-12-31"));
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.datasets.tripBookings).toHaveLength(1);
+    expect(json.summary.tripAddOnRevenue).toBe(3500);
+  });
+
+  it("[RBAC] Receptionist has read-only access to /admin/maintenance (GET 200, POST 403)", async () => {
+    expect(ROLE_PERMISSIONS.Receptionist).toContain("/admin/maintenance");
+
+    hoisted.authUserId = "user_rec_1";
+    hoisted.currentEmail = "receptionist1+clerk_test@hotel.com";
+
+    const getRes = await maintGet();
+    expect(getRes.status).toBe(200);
+
+    const postRes = await maintPost(
+      makeJsonReq("http://localhost:3000/api/operations/maintenance", "POST", {
+        roomId: 101,
+        priority: "High",
+        description: "Receptionist should not create tickets",
+      })
+    );
+    expect(postRes.status).toBe(403);
   });
 });

@@ -166,7 +166,7 @@ export default function CustomerRoomsPage() {
             .gte("check_out_date", todayStr),
           supabase
             .from("maintenance_request")
-            .select("mr_id, room_room_id, priority, request_status, mr_desc")
+            .select("maintenance_id, room_room_id, priority, request_status, mr_desc")
             .in("request_status", ["Pending", "In Progress", "Open"]),
         ]);
 
@@ -179,7 +179,7 @@ export default function CustomerRoomsPage() {
           for (const m of mrRes.data as any[]) {
             if (!grouped[m.room_room_id]) grouped[m.room_room_id] = [];
             grouped[m.room_room_id].push({
-              maintenanceId: m.mr_id,
+              maintenanceId: m.maintenance_id,
               priority: m.priority,
               status: m.request_status,
               description: m.mr_desc,
