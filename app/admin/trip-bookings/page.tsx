@@ -115,7 +115,6 @@ export default function TripBookingsManifestPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           targetType: "booking",
-          tbId: tb.tb_id,
           tripId: tb.trip_trip_id,
           bookingId: tb.booking_booking_id,
           status,
@@ -158,7 +157,7 @@ export default function TripBookingsManifestPage() {
       const hasMatchingBooking = (trip.bookings || []).some((tb: any) => {
         const guestName = `${tb.booking?.customer?.cust_fname || ""} ${tb.booking?.customer?.cust_lname || ""}`.toLowerCase();
         return (
-          String(tb.tb_id || "").includes(q) ||
+          `${tb.trip_trip_id}-${tb.booking_booking_id}`.includes(q) ||
           String(tb.booking_booking_id || "").includes(q) ||
           guestName.includes(q)
         );
@@ -582,9 +581,9 @@ export default function TripBookingsManifestPage() {
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {trip.bookings.map((tb: any) => (
-                          <tr key={tb.tb_id || `${tb.trip_trip_id}-${tb.booking_booking_id}`} className="hover:bg-slate-50/50">
+                          <tr key={`${tb.trip_trip_id}-${tb.booking_booking_id}`} className="hover:bg-slate-50/50">
                             <td className="px-4 py-3 font-mono font-bold text-navy-900">
-                              {tb.tb_id ? `#${tb.tb_id}` : "-"}
+                              #{tb.trip_trip_id}-{tb.booking_booking_id}
                             </td>
                             <td className="px-4 py-3 font-mono">Booking #{tb.booking_booking_id}</td>
                             <td className="px-4 py-3 font-semibold text-slate-800">

@@ -164,7 +164,8 @@ describe("API Route Branch Coverage Expansion", () => {
 
     expect((await activitiesPatch(jsonReq("http://localhost/api/operations/activities", "PATCH", { targetType: "trip", tripId: 1, status: "Bad" }))).status).toBe(400);
     expect((await activitiesPatch(jsonReq("http://localhost/api/operations/activities", "PATCH", { targetType: "trip", tripId: 1, status: "In Progress" }))).status).toBe(200);
-    expect((await activitiesPatch(jsonReq("http://localhost/api/operations/activities", "PATCH", { targetType: "booking", tbId: 1, status: "Completed" }))).status).toBe(200);
+    expect((await activitiesPatch(jsonReq("http://localhost/api/operations/activities", "PATCH", { targetType: "booking", status: "Completed" }))).status).toBe(400);
+    expect((await activitiesPatch(jsonReq("http://localhost/api/operations/activities", "PATCH", { targetType: "booking", tripId: 1, bookingId: 1, status: "Completed" }))).status).toBe(200);
 
     hoisted.authUserId = "user_srv_1";
     hoisted.currentEmail = "services1+clerk_test@hotel.com";

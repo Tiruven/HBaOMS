@@ -114,9 +114,12 @@ export async function PATCH(req: Request) {
     }
 
     if (targetType === "booking") {
-      const tbId = body.tbId ? Number(body.tbId) : null;
       const tripId = body.tripId ? Number(body.tripId) : null;
       const bookingId = body.bookingId ? Number(body.bookingId) : null;
+
+      if (!tripId || Number.isNaN(tripId) || !bookingId || Number.isNaN(bookingId)) {
+        return NextResponse.json({ error: "Missing tripId and bookingId." }, { status: 400 });
+      }
 
       const updatePayload: Record<string, any> = {
         tb_status: status,
@@ -128,16 +131,13 @@ export async function PATCH(req: Request) {
         updatePayload.cancellation_reason = body.reason || "Cancelled by Activities Supervisor";
       }
 
-      let query = supabase.from("trip_booking").update(updatePayload);
-      if (tbId && !Number.isNaN(tbId)) {
-        query = query.eq("tb_id", tbId);
-      } else if (tripId && bookingId) {
-        query = query.eq("trip_trip_id", tripId).eq("booking_booking_id", bookingId);
-      } else {
-        return NextResponse.json({ error: "Missing tbId or (tripId + bookingId)." }, { status: 400 });
-      }
-
-      const { data, error } = await query.select().single();
+      const { data, error } = await supabase
+        .from("trip_booking")
+        .update(updatePayload)
+        .eq("trip_trip_id", tripId)
+        .eq("booking_booking_id", bookingId)
+        .select()
+        .single();
       if (error) {
         return NextResponse.json({ error: error.message }, { status: 500 });
       }
