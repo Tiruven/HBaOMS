@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { PricingRule, RoomType } from "@/lib/types";
 import { formatDate, formatCurrency } from "@/lib/utils";
 import { normalizePricingRuleDate } from "@/lib/searchUtils";
+import { validatePricingRateOverride } from "@/lib/staffValidation";
 import {
   nowInstant,
   mauritiusToday,
@@ -143,7 +144,7 @@ export default function PricingRulesPage() {
     e.preventDefault();
     setInlineError("");
 
-    const numRate = parseFloat(rateOverride);
+    const rateCheck = validatePricingRateOverride(rateOverride);
     if (!roomTypeId) {
       setInlineError("Please select a room type.");
       return;
@@ -156,19 +157,11 @@ export default function PricingRulesPage() {
       setInlineError("End date must be on or after start date.");
       return;
     }
-    // Rate override must stay strictly within (-100%, 100%) and non-zero
-    if (isNaN(numRate) || numRate === 0) {
-      setInlineError("Rate override percentage cannot be zero.");
+    if (!rateCheck.valid || rateCheck.value === undefined) {
+      setInlineError(rateCheck.error || "Invalid rate override percentage.");
       return;
     }
-    if (numRate >= 100) {
-      setInlineError("Rate override must be less than 100% (cannot be 100% or higher).");
-      return;
-    }
-    if (numRate <= -100) {
-      setInlineError("Rate override must be greater than -100% (cannot be -100% or lower).");
-      return;
-    }
+    const numRate = rateCheck.value;
 
     // Application validation: detect overlapping date range for the same room_type_id
     try {

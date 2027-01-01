@@ -30,3 +30,4 @@ tests/e2e/.auth/
 coverage/
 playwright-report/
 test-results/
+.audit-history/

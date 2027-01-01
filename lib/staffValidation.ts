@@ -89,3 +89,31 @@ export function validateMaxLength(
   }
   return null;
 }
+
+/**
+ * Validates a pricing rule rate override percentage strictly within (-100%, 100%) and non-zero.
+ */
+export function validatePricingRateOverride(
+  raw: string | number
+): { valid: boolean; value?: number; error: string | null } {
+  const cleaned = typeof raw === "string" ? raw.trim() : String(raw);
+  if (!cleaned) {
+    return { valid: false, error: "Please enter a valid numeric rate override percentage." };
+  }
+
+  const numRate = Number(cleaned);
+  if (!Number.isFinite(numRate)) {
+    return { valid: false, error: "Please enter a valid numeric rate override percentage." };
+  }
+  if (numRate === 0) {
+    return { valid: false, error: "Rate override percentage cannot be zero." };
+  }
+  if (numRate >= 100) {
+    return { valid: false, error: "Rate override must be less than 100% (cannot be 100% or higher)." };
+  }
+  if (numRate <= -100) {
+    return { valid: false, error: "Rate override must be greater than -100% (cannot be -100% or lower)." };
+  }
+
+  return { valid: true, value: numRate, error: null };
+}
